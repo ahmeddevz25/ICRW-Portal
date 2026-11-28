@@ -18,6 +18,18 @@
                         @endcan_perm
                     </div>
 
+                    @if (session('success'))
+                        <div class="alert alert-success alert-dismissible mx-3 mt-3 mb-0" role="alert">
+                            {{ session('success') }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
+                    @if (session('error'))
+                        <div class="alert alert-danger alert-dismissible mx-3 mt-3 mb-0" role="alert">
+                            {{ session('error') }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    @endif
 
                     <!-- Roles Table (Server-Side AJAX) -->
                     <div class="table-responsive p-3">
@@ -265,7 +277,10 @@
                     parent.checked = true;
                     parent.indeterminate = false;
                 } else if (checked > 0) {
-                    parent.checked = true;
+                    parent.checked = false;
+                    parent.indeterminate = true;
+                } else {
+                    parent.checked = false;
                     parent.indeterminate = false;
                 }
             }
@@ -305,6 +320,7 @@
             const submitBtn = document.getElementById('submitBtn');
             const roleNameInput = document.getElementById('roleNameInput');
             const storeRoute = "{{ route('roles.store') }}";
+            const updateRouteBase = "{{ url('roles') }}";
 
             window.resetRoleForm = function() {
                 roleForm.action = storeRoute;
@@ -334,7 +350,7 @@
                 }
 
                 // Update form action for editing
-                roleForm.action = `/roles/${id}/update`;
+                roleForm.action = `${updateRouteBase}/${id}/update`;
                 modalTitle.textContent = 'Edit Role';
                 submitBtn.textContent = 'Update Role';
                 roleNameInput.value = name;
@@ -346,17 +362,62 @@
                     p.indeterminate = false;
                 });
 
-                // Check assigned permissions (both children and parent)
-                perms.forEach(pName => {
-                    const cb = document.querySelector(`.permission-checkbox[value="${pName}"]`) || document.querySelector(`.permission-checkbox[data-name="${pName}"]`);
+                // Check assigned permissions
+                perms.forEach(pVal => {
+                    const cb = document.querySelector(`.permission-checkbox[value="${pVal}"]`) || document.querySelector(`.permission-checkbox[data-name="${pVal}"]`);
                     if(cb) cb.checked = true;
-                    const parent = document.querySelector(`.group-parent[value="${pName}"]`);
-                    if(parent) parent.checked = true;
                 });
 
                 // Trigger update to fix parents and select all checkboxes
                 groupParents.forEach(p => updateGroupParent(p.dataset.group));
                 updateSelectAll();
+            });
+
+            // AJAX Form Submit for Create & Edit Role
+            $('#roleForm').on('submit', function(e) {
+                e.preventDefault();
+                const $form = $(this);
+                const $btn = $('#submitBtn');
+                const originalText = $btn.text();
+
+                $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Saving...');
+
+                $.ajax({
+                    url: $form.attr('action'),
+                    type: 'POST',
+                    data: $form.serialize(),
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    },
+                    success: function(res) {
+                        $('#addRoleModal').modal('hide');
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Success!',
+                            text: res.message || 'Role saved successfully.',
+                            timer: 2000,
+                            showConfirmButton: false
+                        });
+                        dataTable.ajax.reload(null, false);
+                    },
+                    error: function(xhr) {
+                        let msg = 'Failed to save role.';
+                        if (xhr.responseJSON?.message) {
+                            msg = xhr.responseJSON.message;
+                        } else if (xhr.responseJSON?.errors) {
+                            msg = Object.values(xhr.responseJSON.errors).flat().join('<br>');
+                        }
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Error!',
+                            html: msg
+                        });
+                    },
+                    complete: function() {
+                        $btn.prop('disabled', false).text(originalText);
+                    }
+                });
             });
 
             // View Role Permissions Modal event delegation (works with DataTables pagination)

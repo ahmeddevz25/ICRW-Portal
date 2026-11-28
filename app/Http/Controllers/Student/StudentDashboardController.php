@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Http\Controllers\Student;
+
+use App\Http\Controllers\Controller;
+use App\Models\Workshop;
+use App\Models\WorkshopRegistration;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use App\Helpers\ActivityLogger;
+
+class StudentDashboardController extends Controller
+{
+    /**
+     * Display the Student Virtual Campus & Dashboard.
+     */
+    public function index()
+    {
+        $user = Auth::user();
+
+        // Fetch student's workshop registrations
+        $registrations = WorkshopRegistration::with(['workshop.category', 'workshop.creator'])
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhere('student_email', $user->email);
+            })
+            ->latest('id')
+            ->get();
+
+        // Enrolled workshop IDs to avoid duplicate prompts
+        $enrolledWorkshopIds = $registrations->pluck('workshop_id')->filter()->toArray();
+
+        // Fetch active upcoming workshops
+        $upcomingWorkshops = Workshop::with(['category', 'creator'])
+            ->where('is_active', true)
+            ->where('status', 'upcoming')
+            ->orderBy('id')
+            ->get();
+
+        $kpis = [
+            'total_enrolled' => $registrations->count(),
+            'verified'       => $registrations->where('payment_status', 'verified')->count(),
+            'pending'        => $registrations->where('payment_status', 'pending')->count(),
+        ];
+
+        return view('student.dashboard', [
+            'user'                => $user,
+            'registrations'       => $registrations,
+            'upcomingWorkshops'   => $upcomingWorkshops,
+            'enrolledWorkshopIds' => $enrolledWorkshopIds,
+            'kpis'                => $kpis,
+        ]);
+    }
+
+    /**
+     * Update Student Contact Profile.
+     */
+    public function updateProfile(Request $request)
+    {
+        $user = Auth::user();
+
+        $validated = $request->validate([
+            'name'             => ['required', 'string', 'max:255'],
+            'phone'            => ['required', 'string', 'max:30'],
+            'city'             => ['nullable', 'string', 'max:100'],
+            'current_password' => ['nullable', 'required_with:new_password', 'string'],
+            'new_password'     => ['nullable', 'string', 'min:6', 'confirmed'],
+        ]);
+
+        $user->name = $validated['name'];
+        $user->phone = $validated['phone'];
+        $user->city = $validated['city'] ?? $user->city;
+
+        if (!empty($validated['new_password'])) {
+            if (!Hash::check($validated['current_password'], $user->password)) {
+                return back()->withErrors(['current_password' => 'The provided current password does not match our records.'])->withInput();
+            }
+            $user->password = Hash::make($validated['new_password']);
+        }
+
+        $user->save();
+
+        ActivityLogger::log('StudentProfile', 'UPDATE', "Student {$user->name} updated their profile.", null, null, $user->id);
+
+        return back()->with('success', 'Your student profile information has been successfully updated.');
+    }
+}

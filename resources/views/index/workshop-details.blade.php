@@ -538,8 +538,8 @@
               </div>
 
               <!-- Registration Trigger Button -->
-              <button type="button" onclick="openAuthModal('register')" class="ws-btn-register" id="wsRegisterBtn">
-                <i class="fa-solid fa-user-plus me-1"></i> Register Student Account
+              <button type="button" onclick="openStudentJoinModal(window.currentWsId || 'WS-CW01')" class="ws-btn-register" id="wsRegisterBtn">
+                <i class="fa-solid fa-graduation-cap me-1"></i> Join &amp; Reserve Live Seat
               </button>
 
               <!-- WhatsApp Direct Reservation Button -->
@@ -580,9 +580,10 @@
 @push('scripts')
   <script>
     // =========================================================
-    // COMPREHENSIVE 12-WORKSHOP DATABASE WITH COMPLETE SYLLABUS
+    // COMPREHENSIVE 12-WORKSHOP DATABASE (DYNAMIC FROM DB WITH FALLBACK)
     // =========================================================
-    const workshopsData = {
+    const dbWorkshopsData = @json($workshopsDataDict ?? []);
+    const workshopsData = (dbWorkshopsData && Object.keys(dbWorkshopsData).length > 0) ? dbWorkshopsData : {
       "WS-CW01": {
         id: "WS-CW01",
         track: "creative",
@@ -923,6 +924,7 @@
 
     function renderWorkshopDetails(wsId) {
       const ws = workshopsData[wsId] || workshopsData["WS-CW01"];
+      window.currentWsId = ws.db_id || ws.id || wsId;
       
       document.title = `${ws.title} | ICRW Academic Masterclasses`;
       const pageTitleEl = document.getElementById("pageBrowserTitle");

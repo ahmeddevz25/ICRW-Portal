@@ -14,12 +14,12 @@
                             <small class="text-muted">Security ledger tracking administrative mutations and access logs.</small>
                         </div>
                         @can_perm('logs.clear')
-                            <form action="{{ route('logs.clear') }}" method="POST" onsubmit="return confirm('Prune activity records older than 30 days?');" class="m-0">
+                            <form action="{{ route('logs.clear') }}" method="POST" onsubmit="return confirm('Delete activity logs older than 30 days? Recent logs will remain safe.');" class="m-0">
                                 @csrf
                                 <input type="hidden" name="days" value="30">
                                 <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1">
                                     <i class="bx bx-trash"></i>
-                                    <span>Prune Logs (> 30 Days)</span>
+                                    <span>Clear Old Logs (30+ Days)</span>
                                 </button>
                             </form>
                         @endcan_perm

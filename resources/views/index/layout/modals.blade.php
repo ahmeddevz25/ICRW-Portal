@@ -136,15 +136,20 @@
             </div>
           </div>
 
-          <div class="row g-2 mb-3">
+          <div class="row g-2 mb-2">
             <div class="col-sm-6">
               <label class="auth-form-label">WhatsApp / Phone</label>
               <input type="tel" class="auth-form-control" id="regPhone" placeholder="+92 300 1234567" required>
             </div>
             <div class="col-sm-6">
-              <label class="auth-form-label">Create Password</label>
-              <input type="password" class="auth-form-control" id="regPass" placeholder="At least 6 characters" required minlength="6">
+              <label class="auth-form-label">City / Affiliation</label>
+              <input type="text" class="auth-form-control" id="regCity" placeholder="e.g. Lahore / University">
             </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="auth-form-label">Create Password</label>
+            <input type="password" class="auth-form-control" id="regPass" placeholder="At least 6 characters" required minlength="6">
           </div>
 
           <button type="submit" class="btn w-100 rounded-pill py-2 text-white" style="background: var(--icrw-sage); font-weight: 600; font-size: 0.95rem; box-shadow: 0 4px 14px rgba(91, 123, 104, 0.25);">

@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class WorkshopCategory extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'name',
+        'slug',
+        'icon',
+        'color_class',
+        'description',
+        'sort_order',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'sort_order' => 'integer',
+        'is_active'  => 'boolean',
+    ];
+
+    public function workshops(): HasMany
+    {
+        return $this->hasMany(Workshop::class, 'category_id')->orderBy('id');
+    }
+
+    public function activeWorkshops(): HasMany
+    {
+        return $this->hasMany(Workshop::class, 'category_id')->where('is_active', true)->orderBy('id');
+    }
+}

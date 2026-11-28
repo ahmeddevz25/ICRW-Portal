@@ -1,2 +1,10 @@
 User-agent: *
-Disallow:
+Disallow: /admin/
+Disallow: /login
+Disallow: /users/
+Disallow: /roles/
+Disallow: /permissions/
+Disallow: /logs/
+Disallow: /clear-cache
+
+Sitemap: https://icrw.net/sitemap.xml

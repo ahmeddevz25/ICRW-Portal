@@ -25,6 +25,7 @@ class User extends Authenticatable
         'password',
         'avatar',
         'phone',
+        'city',
         'is_active',
         'last_login_at',
         'last_login_ip',
@@ -71,6 +72,11 @@ class User extends Authenticatable
         return $this->hasMany(ActivityLog::class);
     }
 
+    public function workshopRegistrations(): HasMany
+    {
+        return $this->hasMany(WorkshopRegistration::class, 'user_id');
+    }
+
     /*
     |--------------------------------------------------------------------------
     | RBAC Permission & Role Helpers
@@ -93,11 +99,6 @@ class User extends Authenticatable
 
     public function hasPermission(string $permissionSlug): bool
     {
-        // Super Admin bypasses all checks
-        if ($this->isSuperAdmin()) {
-            return true;
-        }
-
         return $this->allPermissions()->contains('slug', $permissionSlug);
     }
 

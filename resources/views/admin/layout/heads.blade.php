@@ -428,6 +428,34 @@
             color: #000000 !important;
         }
 
+        /* Dark Header Override for Modals (ensures bright white text and crystal-clear contrast) */
+        .modal-header.text-white,
+        .modal-header.text-white *,
+        .modal-header.text-white .modal-title,
+        .modal-header[style*="background: #092145"],
+        .modal-header[style*="background: #092145"] *,
+        .modal-header[style*="background: #092145"] .modal-title,
+        .modal-header.bg-primary,
+        .modal-header.bg-primary *,
+        .modal-header.bg-dark,
+        .modal-header.bg-dark * {
+            color: #ffffff !important;
+        }
+
+        .modal-header.text-white .btn-close,
+        .modal-header[style*="background: #092145"] .btn-close,
+        .modal-header.bg-primary .btn-close,
+        .modal-header.bg-dark .btn-close {
+            filter: invert(1) grayscale(100%) brightness(200%) !important;
+            opacity: 0.85 !important;
+        }
+        .modal-header.text-white .btn-close:hover,
+        .modal-header[style*="background: #092145"] .btn-close:hover,
+        .modal-header.bg-primary .btn-close:hover,
+        .modal-header.bg-dark .btn-close:hover {
+            opacity: 1 !important;
+        }
+
         .modal label,
         .modal .form-label,
         .modal .col-form-label,

@@ -104,7 +104,7 @@
         // Global SweetAlert2 Confirmation for all delete buttons/links across all modules
         $(document).on('click', '.action-btn-delete, .btn-delete, .confirm-delete, [data-confirm-delete]', function(e) {
             // Let dedicated AJAX delete handlers manage their own requests
-            if ($(this).hasClass('ajax-delete-btn') || $(this).hasClass('delete-store-ajax-btn') || $(this).hasClass('deletePlotBtn') || $(this).hasClass('deleteBlockBtn') || $(this).hasClass('deletePhaseBtn')) {
+            if ($(this).hasClass('ajax-delete-btn') || $(this).hasClass('delete-page-btn') || $(this).hasClass('delete-section-btn') || $(this).hasClass('delete-store-ajax-btn') || $(this).hasClass('deletePlotBtn') || $(this).hasClass('deleteBlockBtn') || $(this).hasClass('deletePhaseBtn')) {
                 return;
             }
 
@@ -431,6 +431,8 @@
             var searchDropdown = document.getElementById('bzSearchDropdown');
             var appModules = [
                 { name: 'Dashboard', url: '{{ route("dashboard") }}', icon: 'bx-grid-alt' },
+                { name: 'CMS Pages & Sections', url: '{{ route("cms.pages.index") }}', icon: 'bx-book-content' },
+                { name: 'Site Settings & Global SEO', url: '{{ route("cms.settings.index") }}', icon: 'bx-cog' },
                 { name: 'Users', url: '{{ route("users.index") }}', icon: 'bx-user-pin' },
                 { name: 'Roles', url: '{{ route("roles") }}', icon: 'bx-shield-quarter' },
                 { name: 'Permissions', url: '{{ route("permissions") }}', icon: 'bx-key' },
@@ -502,4 +504,178 @@
         }
     })();
 </script>
+
+@auth
+<!-- Hidden Auto-Logout Form (Idle Timeout) -->
+<form id="icrwIdleLogoutForm" action="{{ route('logout') }}" method="POST" style="display: none;">
+    @csrf
+    <input type="hidden" name="reason" value="idle">
+</form>
+
+<!-- ICRW Executive Idle Session Auto-Logout Guard (Wall-Clock + Multi-Tab Synced) -->
+<script>
+    (function () {
+        const TIMEOUT_MINUTES = {{ max(1, min(240, (int) cms_setting('admin_idle_timeout_minutes', 15))) }};
+        const TIMEOUT_MS = TIMEOUT_MINUTES * 60 * 1000;
+        const WARNING_LEAD_MS = TIMEOUT_MINUTES <= 1 ? 15000 : 60000;
+        const STORAGE_KEY = 'icrw_admin_last_activity';
+        const LOGOUT_SYNC_KEY = 'icrw_admin_force_logout';
+
+        let lastActivity = Date.now();
+        let warningOpen = false;
+        let isLoggingOut = false;
+        let lastEventStamp = 0;
+
+        try {
+            localStorage.setItem(STORAGE_KEY, String(lastActivity));
+            localStorage.removeItem(LOGOUT_SYNC_KEY);
+        } catch (e) {}
+
+        function recordActivity() {
+            if (warningOpen || isLoggingOut) return;
+            const now = Date.now();
+            if (now - lastEventStamp < 3000) return; // Throttle to every 3s
+            lastEventStamp = now;
+            lastActivity = now;
+            try {
+                localStorage.setItem(STORAGE_KEY, String(now));
+            } catch (e) {}
+        }
+
+        function triggerIdleLogout() {
+            if (isLoggingOut) return;
+            isLoggingOut = true;
+            try {
+                localStorage.setItem(LOGOUT_SYNC_KEY, String(Date.now()));
+            } catch (e) {}
+
+            if (typeof Swal !== 'undefined') {
+                Swal.close();
+            }
+
+            const form = document.getElementById('icrwIdleLogoutForm');
+            if (form) {
+                form.submit();
+            } else {
+                window.location.href = "{{ route('login') }}";
+            }
+        }
+
+        function keepSessionAlive() {
+            warningOpen = false;
+            lastActivity = Date.now();
+            try {
+                localStorage.setItem(STORAGE_KEY, String(lastActivity));
+            } catch (e) {}
+
+            fetch("{{ route('admin.keep-alive') }}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': "{{ csrf_token() }}",
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            }).then(function (res) {
+                if (res.status === 401) {
+                    triggerIdleLogout();
+                } else if (typeof toastr !== 'undefined') {
+                    toastr.success('Session extended for another ' + TIMEOUT_MINUTES + ' minutes.');
+                }
+            }).catch(function () {});
+        }
+
+        function openWarningModal(secondsLeft) {
+            if (warningOpen || isLoggingOut || typeof Swal === 'undefined') return;
+            warningOpen = true;
+
+            Swal.fire({
+                title: 'Session About to Expire',
+                html: 'No activity detected. For security, you will be automatically logged out in <strong id="icrwIdleCountdown" style="color: #092145;">' + secondsLeft + 's</strong>.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Stay Signed In',
+                cancelButtonText: 'Logout Now',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                customClass: {
+                    confirmButton: 'btn btn-primary me-2',
+                    cancelButton: 'btn btn-outline-danger'
+                },
+                buttonsStyling: false
+            }).then(function (result) {
+                if (result.isConfirmed) {
+                    keepSessionAlive();
+                } else if (result.dismiss === Swal.DismissReason.cancel) {
+                    triggerIdleLogout();
+                }
+            });
+        }
+
+        function checkIdleState() {
+            if (isLoggingOut) return;
+
+            // Sync across multiple open admin tabs
+            try {
+                const stored = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+                if (stored > lastActivity) {
+                    lastActivity = stored;
+                    if (warningOpen && (Date.now() - lastActivity) < (TIMEOUT_MS - WARNING_LEAD_MS)) {
+                        warningOpen = false;
+                        if (typeof Swal !== 'undefined') Swal.close();
+                    }
+                }
+            } catch (e) {}
+
+            const elapsed = Date.now() - lastActivity;
+            const remainingMs = TIMEOUT_MS - elapsed;
+
+            if (remainingMs <= 0) {
+                triggerIdleLogout();
+                return;
+            }
+
+            if (remainingMs <= WARNING_LEAD_MS) {
+                const secs = Math.max(1, Math.ceil(remainingMs / 1000));
+                if (!warningOpen) {
+                    openWarningModal(secs);
+                } else {
+                    const el = document.getElementById('icrwIdleCountdown');
+                    if (el) el.textContent = secs + 's';
+                }
+            }
+        }
+
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(function (evt) {
+            window.addEventListener(evt, recordActivity, { passive: true });
+        });
+
+        // Re-check immediately when user returns to this tab or unlocks screen
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) {
+                checkIdleState();
+            }
+        });
+        window.addEventListener('focus', checkIdleState);
+
+        // Sync forced logout across all open admin tabs
+        window.addEventListener('storage', function (e) {
+            if (e.key === LOGOUT_SYNC_KEY && e.newValue) {
+                window.location.href = "{{ route('login') }}";
+            }
+        });
+
+        // Global jQuery AJAX 401 session expiry redirect
+        if (window.jQuery) {
+            jQuery(document).ajaxError(function (event, xhr) {
+                if (xhr && xhr.status === 401 && xhr.responseJSON && xhr.responseJSON.session_expired) {
+                    window.location.href = xhr.responseJSON.redirect || "{{ route('login') }}";
+                }
+            });
+        }
+
+        setInterval(checkIdleState, 1000);
+    })();
+</script>
+@endauth
+
 

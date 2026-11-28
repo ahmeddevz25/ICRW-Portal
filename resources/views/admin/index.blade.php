@@ -28,9 +28,15 @@
                                     Institutional Role-Based Access Control (RBAC), multi-tier permissions, audit trail logging, and system health governance.
                                 </p>
                                 <div class="bz-hero-actions d-flex flex-wrap gap-2">
+                                    @can_perm('cms.view')
+                                        <a href="{{ route('cms.pages.index') }}" class="btn btn-sm btn-light fw-bold text-dark d-inline-flex align-items-center gap-2 px-3 py-2" style="border-radius: 8px;">
+                                            <i class="bx bx-book-content fs-5 text-primary"></i>
+                                            <span>Pages &amp; SEO ({{ $stats['total_pages'] ?? 0 }})</span>
+                                        </a>
+                                    @endcan_perm
                                     @can_perm('users.view')
-                                        <a href="{{ route('users.index') }}" class="btn btn-sm btn-light fw-bold text-dark d-inline-flex align-items-center gap-2 px-3 py-2" style="border-radius: 8px;">
-                                            <i class="bx bx-user-pin fs-5 text-primary"></i>
+                                        <a href="{{ route('users.index') }}" class="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-2 px-3 py-2" style="border-radius: 8px;">
+                                            <i class="bx bx-user-pin fs-5"></i>
                                             <span>Manage Users</span>
                                         </a>
                                     @endcan_perm

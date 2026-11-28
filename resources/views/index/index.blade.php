@@ -1,8 +1,99 @@
 @extends('index.layout')
 
-@section('title', 'Institute of Creative and Research Writing (ICRW) | Where Ideas Become Words')
+@php
+    $heroSec       = cms_section($sections ?? null, 'hero_banner');
+    $streamsSec    = cms_section($sections ?? null, 'academic_streams');
+    $aboutSec      = cms_section($sections ?? null, 'about_institute');
+    $workshopSec   = cms_section($sections ?? null, 'workshop_spotlight');
+    $facultySec    = cms_section($sections ?? null, 'faculty_leadership');
+    $certSec       = cms_section($sections ?? null, 'certification');
+    $portalSec     = cms_section($sections ?? null, 'portal_simulator');
+    $disclaimerSec = cms_section($sections ?? null, 'disclaimer_banner');
 
-@section('meta_description', 'Institute of Creative and Research Writing (ICRW) — Premier international learning platform offering live interactive cohorts, 1-on-1 manuscript critiques, academic publishing mentorship, and verifiable credentials.')
+    $coreKeys = [
+        'hero_banner', 'academic_streams', 'about_institute', 'workshop_spotlight',
+        'faculty_leadership', 'certification', 'portal_simulator', 'disclaimer_banner'
+    ];
+    $extraSections = ($sections ?? collect())->filter(fn($s) => !in_array($s->section_key, $coreKeys, true));
+
+    // Hero dynamic title + highlight phrase for typewriter
+    $heroTitleText = $heroSec?->title ?: 'Master the Art of Writing Through Live Interactive Workshops & Masterclasses';
+    $heroHighlight = $heroSec?->dataGet('highlight_phrase', 'Live Interactive Workshops');
+    $heroSubtitle  = $heroSec?->subtitle ?: 'The Institute of Creative and Research Writing (ICRW) delivers focused, single-session live workshops and expert literary masterclasses — tailored for emerging storytellers, researchers, and professional communicators with direct mentor feedback.';
+    $heroPhoto     = cms_image($heroSec?->image, 'index/images/custom/hero_founder_syrrina.jpg');
+    $heroPhotoAlt  = $heroSec?->image_alt ?: 'Dr. Syrrina Ahsan Ali Haque - CEO & Founder, Institute of Creative and Research Writing (ICRW)';
+
+    // Build typewriter word array dynamically from CMS title & highlight phrase
+    $heroWordsJs = [];
+    if ($heroHighlight && str_contains($heroTitleText, $heroHighlight)) {
+        $parts = explode($heroHighlight, $heroTitleText, 2);
+        $beforeWords = array_values(array_filter(preg_split('/\s+/', trim($parts[0]))));
+        $hlWords     = array_values(array_filter(preg_split('/\s+/', trim($heroHighlight))));
+        $afterWords  = array_values(array_filter(preg_split('/\s+/', trim($parts[1] ?? ''))));
+
+        foreach ($beforeWords as $idx => $w) {
+            $heroWordsJs[] = ['text' => $w, 'isHighlight' => false, 'isEndPhrase' => $idx === count($beforeWords) - 1];
+        }
+        foreach ($hlWords as $idx => $w) {
+            $heroWordsJs[] = ['text' => $w, 'isHighlight' => true, 'isEndPhrase' => $idx === count($hlWords) - 1];
+        }
+        foreach ($afterWords as $w) {
+            $heroWordsJs[] = ['text' => $w, 'isHighlight' => false];
+        }
+    } else {
+        foreach (array_values(array_filter(preg_split('/\s+/', trim($heroTitleText)))) as $w) {
+            $heroWordsJs[] = ['text' => $w, 'isHighlight' => false];
+        }
+    }
+
+    // Spotlight workshops: prioritize dynamic scheduled workshops from DB, fallback to CMS/default
+    if (!empty($spotlightByStream)) {
+        $spotlightWorkshopsResolved = $spotlightByStream;
+    } else {
+        $spotlightWorkshops = $workshopSec?->dataGet('workshops', []);
+        if (empty($spotlightWorkshops)) {
+            $spotlightWorkshops = [
+                'academic' => [
+                    'tab_label' => 'Academic & Research', 'badge' => 'Stream 02 • Academic & Research Writing', 'badgeClass' => 'stream-pill-academic',
+                    'trackTag' => 'Academic Research Clinic', 'title' => 'Systematic Literature Review & Synthesis Matrices',
+                    'desc' => 'Build PRISMA-compliant search flows, thematic coding spreadsheets, and synthesize hundreds of academic papers into coherent scholarly arguments with published mentor critique.',
+                    'img' => 'index/images/custom/track_academic.jpg', 'schedule' => 'Sunday • 3:00 PM – 5:00 PM PKT',
+                    'duration' => '120-Min Live Intensive', 'seats' => 'Only 9 of 25 Seats Left', 'seatPercent' => '64%',
+                    'instructor_name' => 'Dr. Syrrina Ahsan Ali Haque', 'instructor_avatar' => 'index/assets/faculty_syrrina.jpg',
+                    'p1' => 'PRISMA-Compliant Search Protocols', 'p2' => 'Live Review of Draft Synthesis Tables',
+                    'p3' => 'Excel Synthesis & Thematic Templates', 'p4' => 'Verifiable ICRW Completion Certificate',
+                    'waMsg' => 'Hello ICRW Admissions, I would like to register for the live masterclass: Systematic Literature Review & Synthesis Matrices',
+                ],
+                'creative' => [
+                    'tab_label' => 'Creative Writing', 'badge' => 'Stream 01 • Creative Writing & Fiction', 'badgeClass' => 'stream-pill-creative',
+                    'trackTag' => 'Creative Writing Masterclass', 'title' => 'Fiction Architecture & Scene Psychology',
+                    'desc' => 'An intensive 2-hour craft masterclass designed to elevate narrative pacing, scene-by-scene conflict dynamics, and subtextual tension. Bring your current opening pages for live line-by-line critique.',
+                    'img' => 'index/images/custom/track_creative.jpg', 'schedule' => 'Saturday • 8:00 PM – 10:00 PM PKT',
+                    'duration' => '120-Min Live Intensive', 'seats' => 'Only 7 of 25 Seats Left', 'seatPercent' => '72%',
+                    'instructor_name' => 'Dr. Syrrina Ahsan Ali Haque', 'instructor_avatar' => 'index/assets/faculty_syrrina.jpg',
+                    'p1' => 'Three-Act Structure & Dynamic Scene Pacing', 'p2' => 'Direct Line-by-Line Manuscript Critique',
+                    'p3' => 'Downloadable Scene Matrix & Prompt Kit', 'p4' => 'Verifiable ICRW Completion Certificate',
+                    'waMsg' => 'Hello ICRW, I would like to register for the single masterclass: Fiction Architecture & Scene Psychology',
+                ],
+            ];
+        }
+        $spotlightWorkshopsResolved = [];
+        foreach ($spotlightWorkshops as $sk => $ws) {
+            $ws['img'] = cms_image($ws['img'] ?? null, 'index/images/custom/track_creative.jpg');
+            $spotlightWorkshopsResolved[$sk] = $ws;
+        }
+    }
+    $firstWs = reset($spotlightWorkshopsResolved);
+
+    // E-Library items JSON
+    $elibItemsJs = ($portalSec?->dataGet('elibrary_items')) ?: [
+        ['title' => 'APA 7th Edition Comprehensive Style Guide & Reference Sheet', 'type' => 'PDF Guide', 'size' => '2.4 MB'],
+        ['title' => 'Academic Journal Article Submission & Peer-Review Checklist', 'type' => 'Checklist', 'size' => '850 KB'],
+        ['title' => 'The Craft of Flash Fiction: Micro-Narrative Structure Handbook', 'type' => 'Monograph', 'size' => '1.8 MB'],
+        ['title' => 'Turnitin Similarity Reduction & Scholarly Paraphrasing Kit', 'type' => 'Toolkit', 'size' => '1.1 MB'],
+    ];
+    $whatsappDigits = cms_setting('whatsapp_number', '923001234279');
+@endphp
 
 @section('html-class', 'is-loading')
 
@@ -19,14 +110,14 @@
         <div class="preloader-orbit-inner"></div>
         <div class="preloader-glow-halo"></div>
         <div class="preloader-logo-frame">
-          <img src="{{ asset('index/welcome/logo.png') }}" alt="ICRW Seal" class="preloader-seal-img">
+          <img src="{{ cms_image(cms_setting('site_logo'), 'index/welcome/logo.png') }}" alt="ICRW Seal" class="preloader-seal-img">
         </div>
       </div>
 
       <!-- Typography -->
       <div class="preloader-brand-title">
-        <span class="p-title-main">Institute of Creative &amp; Research Writing</span>
-        <span class="p-title-tagline">Where Ideas become Words</span>
+        <span class="p-title-main">{{ cms_setting('site_name', 'Institute of Creative & Research Writing') }}</span>
+        <span class="p-title-tagline">{{ cms_setting('brand_motto', 'Where Ideas become Words') }}</span>
       </div>
 
       <!-- Gold Luxury Progress Bar -->
@@ -46,6 +137,7 @@
 
 @section('content')
 
+    @if($heroSec || !$cmsPage)
     <!-- =======================================================
        HERO BANNER SECTION
        ======================================================= -->
@@ -53,23 +145,21 @@
       <div class="auto-container">
         <div class="row align-items-center g-4 g-lg-5">
           <div class="col-lg-7">
-            <h1 class="hero-title" id="heroTitle" aria-label="Master the Art of Writing Through Live Interactive Workshops &amp; Masterclasses">
+            <h1 class="hero-title" id="heroTitle" aria-label="{{ $heroTitleText }}">
               <span class="hero-typewriter-text" id="heroTypewriterText"></span><span class="hero-typewriter-cursor" id="heroTypewriterCursor" aria-hidden="true"></span>
-              <noscript>Master the Art of Writing Through <span class="hero-title-highlight">Live Interactive Workshops</span> &amp; Masterclasses</noscript>
+              <noscript>{{ $heroTitleText }}</noscript>
             </h1>
             <p class="hero-subtitle">
-              The Institute of Creative and Research Writing (ICRW) delivers focused, single-session live workshops and
-              expert literary masterclasses — tailored for emerging storytellers, researchers, and professional
-              communicators with direct mentor feedback.
+              {{ $heroSubtitle }}
             </p>
             <div class="hero-actions">
               <a href="javascript:void(0)" onclick="openAuthModal('register')" class="btn-hero-primary">
                 <i class="fa-solid fa-user-plus me-1"></i>
-                <span>Register</span>
+                <span>{{ $heroSec?->button_text ?: 'Register' }}</span>
               </a>
               <a href="javascript:void(0)" onclick="openDisclaimerModal()" class="btn-hero-policy">
                 <i class="fa fa-scale-balanced text-warning me-1"></i>
-                <span>Guest Speakers Policy</span>
+                <span>{{ $heroSec?->secondary_button_text ?: 'Guest Speakers Policy' }}</span>
               </a>
             </div>
           </div>
@@ -78,29 +168,29 @@
             <div class="hero-image-showcase">
               <!-- Interactive 3D Frame with Client Founder Photo -->
               <div class="hero-image-frame" id="heroInteractiveFrame">
-                
+
                 <!-- Floating Top Founder Badge -->
                 <div class="hero-floating-top-badge" onclick="openFacultyModal('syrrina')" title="Click to view Founder's Credentials &amp; Published Works">
                   <i class="fa-solid fa-graduation-cap text-warning fs-6"></i>
                   <div class="founder-badge-info">
-                    <span class="founder-badge-title">Dr. Syrrina Ahsan Ali Haque</span>
-                    <span class="founder-badge-role">CEO &amp; Founder • Postdoc Fellow (USA)</span>
+                    <span class="founder-badge-title">{{ $heroSec?->dataGet('founder_name', 'Dr. Syrrina Ahsan Ali Haque') }}</span>
+                    <span class="founder-badge-role">{{ $heroSec?->dataGet('founder_role', 'CEO & Founder • Postdoc Fellow (USA)') }}</span>
                   </div>
                   <i class="fa-solid fa-arrow-up-right-from-square ms-2 text-warning" style="font-size: 0.72rem;"></i>
                 </div>
 
-                <div class="hero-image-inner" onclick="openFacultyModal('syrrina')" style="cursor: pointer;" title="Click to view Dr. Syrrina's Academic Dossier">
-                  <img src="{{ asset('index/images/custom/hero_founder_syrrina.jpg') }}" alt="Dr. Syrrina Ahsan Ali Haque - CEO &amp; Founder, Institute of Creative and Research Writing (ICRW)" class="hero-main-photo">
+                <div class="hero-image-inner" onclick="openFacultyModal('syrrina')" style="cursor: pointer;" title="Click to view Academic Dossier">
+                  <img src="{{ $heroPhoto }}" alt="{{ $heroPhotoAlt }}" class="hero-main-photo" fetchpriority="high">
                 </div>
 
                 <!-- Floating Bottom Award Card -->
                 <div class="hero-floating-bottom-card" onclick="openFacultyModal('syrrina')" title="Click to view Award Details &amp; Publications">
                   <div class="floating-bottom-header">
-                    <span class="floating-live-badge"><span class="badge-dot-amber"></span> International Acclaim</span>
-                    <span class="badge-accreditation"><i class="fa-solid fa-award text-warning"></i> Winner</span>
+                    <span class="floating-live-badge"><span class="badge-dot-amber"></span> {{ $heroSec?->badge_text ?: 'International Acclaim' }}</span>
+                    <span class="badge-accreditation"><i class="fa-solid fa-award text-warning"></i> {{ $heroSec?->dataGet('award_badge', 'Winner') }}</span>
                   </div>
-                  <strong class="floating-award-title">NeMLA Book Award (Boston, USA)</strong>
-                  <p class="floating-award-sub">Author of <em>Dialogue on Partition</em> (Bloomsbury Publishing)</p>
+                  <strong class="floating-award-title">{{ $heroSec?->dataGet('award_title', 'NeMLA Book Award (Boston, USA)') }}</strong>
+                  <p class="floating-award-sub">{{ $heroSec?->dataGet('award_subtitle', 'Author of Dialogue on Partition (Bloomsbury Publishing)') }}</p>
                 </div>
 
               </div>
@@ -109,96 +199,60 @@
         </div>
       </div>
     </section>
+    @endif
 
+    @if($streamsSec || !$cmsPage)
     <!-- =======================================================
-       3 ACADEMIC TRACKS
+       ACADEMIC TRACKS / STREAMS
        ======================================================= -->
     <section class="stream-divisions-section" id="academic-streams" style="background: linear-gradient(180deg, #f8faf9 0%, #edf4f0 100%);">
       <div class="auto-container">
         <div class="text-center mb-4 reveal-on-scroll">
-          <span class="stream-section-badge">Academic Divisions</span>
-          <h2 class="stream-section-title">Three Specialized Writing Streams</h2>
-          <p class="stream-section-subtitle">Focused, single-session masterclasses and intensive writing clinics designed to elevate creative craft, scholarly publishing standards, and professional communications.</p>
+          <span class="stream-section-badge">{{ $streamsSec?->badge_text ?: 'Academic Divisions' }}</span>
+          <h2 class="stream-section-title">{{ $streamsSec?->title ?: 'Three Specialized Writing Streams' }}</h2>
+          <p class="stream-section-subtitle">{{ $streamsSec?->subtitle ?: 'Focused, single-session masterclasses and intensive writing clinics designed to elevate creative craft, scholarly publishing standards, and professional communications.' }}</p>
         </div>
 
         <div class="streams-trio-wrapper reveal-on-scroll">
           <div class="row g-3 g-md-4 justify-content-center">
-            <!-- Stream 1: Creative Writing -->
-            <div class="col-lg-4 col-md-4 col-sm-6 stream-item-reveal stream-col-1">
-              <div class="stream-circle-showcase">
-                <a href="javascript:void(0)" onclick="openFullCatalogModal('creative')" class="stream-portal-link" title="Explore Creative Writing Masterclasses">
-                  <div class="stream-portal-circle">
-                    <div class="stream-portal-ring"></div>
-                    <div class="stream-portal-img-wrap">
-                      <img src="{{ asset('index/images/custom/track_creative.jpg') }}" alt="Creative Writing and Poetics Craft" class="stream-portal-img">
+            @php
+                $streamItems = ($streamsSec?->dataGet('items')) ?: [
+                    ['key' => 'creative', 'title' => 'Creative Writing & Poetics', 'image' => 'index/images/custom/track_creative.jpg', 'image_alt' => 'Creative Writing and Poetics Craft', 'icon' => 'fa-solid fa-feather-pointed', 'icon_class' => 'stream-icon-creative', 'pill_class' => 'stream-pill-creative'],
+                    ['key' => 'academic', 'title' => 'Academic & Research Writing', 'image' => 'index/images/custom/track_academic.jpg', 'image_alt' => 'Academic and Research Writing Desk', 'icon' => 'fa-solid fa-book-bookmark', 'icon_class' => 'stream-icon-academic', 'pill_class' => 'stream-pill-academic'],
+                    ['key' => 'professional', 'title' => 'Professional & Digital Writing', 'image' => 'index/images/custom/track_professional.jpg', 'image_alt' => 'Professional and Digital Writing Desk', 'icon' => 'fa-solid fa-pen-nib', 'icon_class' => 'stream-icon-professional', 'pill_class' => 'stream-pill-professional'],
+                ];
+            @endphp
+            @foreach($streamItems as $idx => $st)
+              <div class="col-lg-4 col-md-4 col-sm-6 stream-item-reveal stream-col-{{ ($idx % 3) + 1 }}">
+                <div class="stream-circle-showcase">
+                  <a href="javascript:void(0)" onclick="openFullCatalogModal('{{ $st['key'] ?? 'creative' }}')" class="stream-portal-link" title="Explore {{ $st['title'] ?? '' }}">
+                    <div class="stream-portal-circle">
+                      <div class="stream-portal-ring"></div>
+                      <div class="stream-portal-img-wrap">
+                        <img src="{{ cms_image($st['image'] ?? null, 'index/images/custom/track_creative.jpg') }}" alt="{{ $st['image_alt'] ?? ($st['title'] ?? '') }}" class="stream-portal-img" loading="lazy">
+                      </div>
+                      <div class="stream-portal-icon {{ $st['icon_class'] ?? 'stream-icon-creative' }}">
+                        <i class="{{ $st['icon'] ?? 'fa-solid fa-feather-pointed' }}"></i>
+                      </div>
                     </div>
-                    <div class="stream-portal-icon stream-icon-creative">
-                      <i class="fa-solid fa-feather-pointed"></i>
-                    </div>
+                  </a>
+                  <div class="stream-details">
+                    <h3 class="stream-title mb-0">
+                      <a href="javascript:void(0)" onclick="openFullCatalogModal('{{ $st['key'] ?? 'creative' }}')" class="stream-badge-title {{ $st['pill_class'] ?? 'stream-pill-creative' }}" title="Explore {{ $st['title'] ?? '' }}">
+                        {{ $st['title'] ?? '' }}
+                      </a>
+                    </h3>
                   </div>
-                </a>
-                <div class="stream-details">
-                  <h3 class="stream-title mb-0">
-                    <a href="javascript:void(0)" onclick="openFullCatalogModal('creative')" class="stream-badge-title stream-pill-creative" title="Explore Creative Writing &amp; Poetics">
-                      Creative Writing &amp; Poetics
-                    </a>
-                  </h3>
                 </div>
               </div>
-            </div>
-
-            <!-- Stream 2: Academic Research -->
-            <div class="col-lg-4 col-md-4 col-sm-6 stream-item-reveal stream-col-2">
-              <div class="stream-circle-showcase">
-                <a href="javascript:void(0)" onclick="openFullCatalogModal('academic')" class="stream-portal-link" title="Explore Academic Research Clinics">
-                  <div class="stream-portal-circle">
-                    <div class="stream-portal-ring"></div>
-                    <div class="stream-portal-img-wrap">
-                      <img src="{{ asset('index/images/custom/track_academic.jpg') }}" alt="Academic and Research Writing Desk" class="stream-portal-img">
-                    </div>
-                    <div class="stream-portal-icon stream-icon-academic">
-                      <i class="fa-solid fa-book-bookmark"></i>
-                    </div>
-                  </div>
-                </a>
-                <div class="stream-details">
-                  <h3 class="stream-title mb-0">
-                    <a href="javascript:void(0)" onclick="openFullCatalogModal('academic')" class="stream-badge-title stream-pill-academic" title="Explore Academic &amp; Research Writing">
-                      Academic &amp; Research Writing
-                    </a>
-                  </h3>
-                </div>
-              </div>
-            </div>
-
-            <!-- Stream 3: Professional Writing -->
-            <div class="col-lg-4 col-md-4 col-sm-6 stream-item-reveal stream-col-3">
-              <div class="stream-circle-showcase">
-                <a href="javascript:void(0)" onclick="openFullCatalogModal('professional')" class="stream-portal-link" title="Explore Professional Writing Intensives">
-                  <div class="stream-portal-circle">
-                    <div class="stream-portal-ring"></div>
-                    <div class="stream-portal-img-wrap">
-                      <img src="{{ asset('index/images/custom/track_professional.jpg') }}" alt="Professional and Digital Writing Desk" class="stream-portal-img">
-                    </div>
-                    <div class="stream-portal-icon stream-icon-professional">
-                      <i class="fa-solid fa-pen-nib"></i>
-                    </div>
-                  </div>
-                </a>
-                <div class="stream-details">
-                  <h3 class="stream-title mb-0">
-                    <a href="javascript:void(0)" onclick="openFullCatalogModal('professional')" class="stream-badge-title stream-pill-professional" title="Explore Professional &amp; Digital Writing">
-                      Professional &amp; Digital Writing
-                    </a>
-                  </h3>
-                </div>
-              </div>
-            </div>
+            @endforeach
           </div>
         </div>
       </div>
     </section>
+    @endif
 
+    @if($aboutSec || !$cmsPage)
     <!-- =======================================================
        ABOUT ICRW SECTION
        ======================================================= -->
@@ -207,51 +261,47 @@
         <div class="row align-items-center g-4 g-lg-5">
           <div class="col-lg-6 reveal-slide-left">
             <div class="about-image-frame interactive-hover-lift">
-              <img src="{{ asset('index/images/custom/about_study.jpg') }}" alt="ICRW Scholarly Study Desk" class="about-study-photo">
+              <img src="{{ cms_image($aboutSec?->image, 'index/images/custom/about_study.jpg') }}" alt="{{ $aboutSec?->image_alt ?: 'ICRW Scholarly Study Desk' }}" class="about-study-photo" loading="lazy">
             </div>
           </div>
 
           <div class="col-lg-6 reveal-slide-right">
-            <span class="about-badge">About The Institute</span>
+            <span class="about-badge">{{ $aboutSec?->badge_text ?: 'About The Institute' }}</span>
             <h2 class="about-title">
-              Bridging Creative Passion with Academic Rigour
+              {{ $aboutSec?->title ?: 'Bridging Creative Passion with Academic Rigour' }}
             </h2>
             <p class="about-lead-text">
-              The <strong>Institute of Creative and Research Writing (ICRW)</strong> is an independent academic and
-              literary platform delivering focused, single-session live workshops and masterclasses on Zoom &mdash;
-              connecting emerging writers and researchers directly with published authors, critics, and scholars for
-              intensive craft training and personalized mentor critique.
+              {{ $aboutSec?->description ?: 'The Institute of Creative and Research Writing (ICRW) is an independent academic and literary platform delivering focused, single-session live workshops and masterclasses on Zoom — connecting emerging writers and researchers directly with published authors, critics, and scholars for intensive craft training and personalized mentor critique.' }}
             </p>
 
+            @php
+                $aboutFeatures = ($aboutSec?->dataGet('features')) ?: [
+                    ['title' => 'Direct Mentor Critique', 'desc' => 'Hands-on feedback on your writing', 'icon' => 'fa-solid fa-comments', 'icon_class' => 'icon-critique'],
+                    ['title' => 'Guest Speaker Series', 'desc' => 'Published authors & scholars', 'icon' => 'fa-solid fa-chalkboard-user', 'icon_class' => 'icon-guest'],
+                ];
+            @endphp
             <div class="row g-3">
-              <div class="col-sm-6 stagger-child stagger-delay-1">
-                <div class="about-feature-card interactive-hover-lift">
-                  <div class="about-feature-icon icon-critique">
-                    <i class="fa-solid fa-comments"></i>
-                  </div>
-                  <div>
-                    <strong class="about-feature-title">Direct Mentor Critique</strong>
-                    <span class="about-feature-desc">Hands-on feedback on your writing</span>
-                  </div>
-                </div>
-              </div>
-              <div class="col-sm-6 stagger-child stagger-delay-2">
-                <div class="about-feature-card interactive-hover-lift">
-                  <div class="about-feature-icon icon-guest">
-                    <i class="fa-solid fa-chalkboard-user"></i>
-                  </div>
-                  <div>
-                    <strong class="about-feature-title">Guest Speaker Series</strong>
-                    <span class="about-feature-desc">Published authors &amp; scholars</span>
+              @foreach($aboutFeatures as $fi => $feat)
+                <div class="col-sm-6 stagger-child stagger-delay-{{ ($fi % 2) + 1 }}">
+                  <div class="about-feature-card interactive-hover-lift">
+                    <div class="about-feature-icon {{ $feat['icon_class'] ?? 'icon-critique' }}">
+                      <i class="{{ $feat['icon'] ?? 'fa-solid fa-comments' }}"></i>
+                    </div>
+                    <div>
+                      <strong class="about-feature-title">{{ $feat['title'] ?? '' }}</strong>
+                      <span class="about-feature-desc">{{ $feat['desc'] ?? '' }}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              @endforeach
             </div>
           </div>
         </div>
       </div>
     </section>
+    @endif
 
+    @if($workshopSec || !$cmsPage)
     <!-- =======================================================
        UPCOMING SINGLE WORKSHOP SPOTLIGHT
        ======================================================= -->
@@ -262,28 +312,31 @@
         <div class="text-center mb-4 reveal-on-scroll">
           <div class="d-inline-flex align-items-center gap-2 spotlight-live-badge mb-2">
             <span class="pulse-live-indicator"><span class="pulse-core"></span></span>
-            <span>UPCOMING LIVE MASTERCLASS SPOTLIGHT</span>
+            <span>{{ $workshopSec?->badge_text ?: 'UPCOMING LIVE MASTERCLASS SPOTLIGHT' }}</span>
           </div>
           <h2 class="spotlight-section-heading">
-            Featured Single-Session Workshop on Zoom
+            {{ $workshopSec?->title ?: 'Featured Single-Session Workshop on Zoom' }}
           </h2>
           <p class="spotlight-section-sub">
-            ICRW delivers standalone, focused live masterclasses &mdash; no lengthy multi-week courses. Enroll directly
-            for our next scheduled live session with intimate mentor critique.
+            {{ $workshopSec?->subtitle ?: 'ICRW delivers standalone, focused live masterclasses — no lengthy multi-week courses. Enroll directly for our next scheduled live session with intimate mentor critique.' }}
           </p>
         </div>
 
         <!-- Stream Tab Selectors -->
         <div class="d-flex justify-content-center gap-2 mb-4 flex-wrap">
-          <button type="button" class="btn btn-sm single-ws-tab-btn active stream-tab-btn" onclick="switchSingleWorkshop('creative', this)" style="border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #5b7b68; color: #1e3d2f; background: rgba(91,123,104,0.12);">
-            <i class="fa-solid fa-feather-pointed me-1 text-success"></i> Creative Writing
-          </button>
-          <button type="button" class="btn btn-sm single-ws-tab-btn stream-tab-btn" onclick="switchSingleWorkshop('academic', this)" style="border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #1f476e; color: #0d233a; background: rgba(31,71,110,0.08);">
-            <i class="fa-solid fa-book-bookmark me-1 text-primary"></i> Academic &amp; Research
-          </button>
-          <button type="button" class="btn btn-sm single-ws-tab-btn stream-tab-btn" onclick="switchSingleWorkshop('professional', this)" style="border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #d97706; color: #78350f; background: rgba(217,119,6,0.08);">
-            <i class="fa-solid fa-pen-nib me-1 text-warning"></i> Professional &amp; Digital
-          </button>
+          @php
+              $tabStyles = [
+                  'creative'     => ['icon' => 'fa-solid fa-feather-pointed text-success', 'style' => 'border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #5b7b68; color: #1e3d2f; background: rgba(91,123,104,0.12);'],
+                  'academic'     => ['icon' => 'fa-solid fa-book-bookmark text-primary', 'style' => 'border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #1f476e; color: #0d233a; background: rgba(31,71,110,0.08);'],
+                  'professional' => ['icon' => 'fa-solid fa-pen-nib text-warning', 'style' => 'border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #d97706; color: #78350f; background: rgba(217,119,6,0.08);'],
+              ];
+          @endphp
+          @foreach($spotlightWorkshopsResolved as $sKey => $ws)
+            @php $ts = $tabStyles[$sKey] ?? $tabStyles['creative']; @endphp
+            <button type="button" class="btn btn-sm single-ws-tab-btn {{ $loop->first ? 'active' : '' }} stream-tab-btn" onclick="switchSingleWorkshop('{{ $sKey }}', this)" style="{{ $ts['style'] }}">
+              <i class="{{ $ts['icon'] }} me-1"></i> {{ $ws['tab_label'] ?? ucfirst($sKey) }}
+            </button>
+          @endforeach
         </div>
 
         <!-- Single Workshop Showcase Card -->
@@ -293,7 +346,7 @@
             <!-- Left Column: Visual & Live Status -->
             <div class="col-lg-5 col-md-5">
               <div class="spotlight-poster-frame">
-                <img src="{{ asset('index/images/custom/track_creative.jpg') }}" alt="Featured Workshop" id="swImg" class="spotlight-poster-img">
+                <img src="{{ $firstWs['img'] }}" alt="{{ $firstWs['title'] ?? 'Featured Workshop' }}" id="swImg" class="spotlight-poster-img" loading="lazy">
                 <div class="spotlight-poster-overlay"></div>
 
                 <!-- Floating Top Badges -->
@@ -301,13 +354,13 @@
                   <span class="spotlight-pill-zoom">
                     <i class="fa-solid fa-video me-1"></i> Live via Zoom
                   </span>
-                  <span class="spotlight-pill-track" id="swTrackTag">Creative Writing Masterclass</span>
+                  <span class="spotlight-pill-track" id="swTrackTag">{{ $firstWs['trackTag'] ?? '' }}</span>
                 </div>
 
                 <!-- Floating Bottom Info Box -->
                 <div class="spotlight-floating-bottom">
                   <div class="spotlight-floating-meta">
-                    <span id="swDuration"><i class="fa-regular fa-clock text-info me-2"></i>120-Min Live Intensive</span>
+                    <span id="swDuration"><i class="fa-regular fa-clock text-info me-2"></i>{{ $firstWs['duration'] ?? '' }}</span>
                     <span class="spotlight-tag-certificate"><i class="fa-solid fa-award text-warning me-1"></i> Verifiable Credential</span>
                   </div>
                 </div>
@@ -318,35 +371,35 @@
             <div class="col-lg-7 col-md-7">
               <div class="spotlight-content-body">
 
+                <!-- Lead Faculty Instructor Attribution -->
+                <div class="d-flex align-items-center gap-2 mb-2 p-1.5 px-3 rounded-pill" style="background: rgba(9, 33, 69, 0.06); border: 1px solid rgba(9, 33, 69, 0.12); width: fit-content;">
+                  <img src="{{ $firstWs['instructor_avatar'] ?? asset('index/assets/faculty_syrrina.jpg') }}" id="swInstructorAvatar" alt="Faculty Lead" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1.5px solid #092145;">
+                  <span class="small text-muted" style="font-size: 11px;">Faculty Lead: <strong class="text-dark" id="swInstructorName">{{ $firstWs['instructor_name'] ?? 'Dr. Syrrina Ahsan Ali Haque' }}</strong></span>
+                </div>
+
                 <!-- Title -->
                 <h3 class="spotlight-card-title" id="swTitle">
-                  Fiction Architecture &amp; Scene Psychology
+                  {{ $firstWs['title'] ?? '' }}
                 </h3>
 
                 <!-- Description -->
                 <p class="spotlight-card-desc" id="swDesc">
-                  An intensive 2-hour craft masterclass designed to elevate narrative pacing, scene-by-scene conflict
-                  dynamics, and subtextual tension. Bring your current opening pages for live line-by-line critique.
+                  {{ $firstWs['desc'] ?? '' }}
                 </p>
 
-                <!-- 4 Key Session Takeaways (2x2 Grid) -->
-                <div class="spotlight-takeaways-grid mb-3">
-                  <div class="takeaway-item">
-                    <i class="fa-solid fa-circle-check text-success"></i>
-                    <span id="swP1">Three-Act Structure &amp; Dynamic Scene Pacing</span>
-                  </div>
-                  <div class="takeaway-item">
-                    <i class="fa-solid fa-circle-check text-success"></i>
-                    <span id="swP2">Direct Line-by-Line Manuscript Critique</span>
-                  </div>
-                  <div class="takeaway-item">
-                    <i class="fa-solid fa-circle-check text-success"></i>
-                    <span id="swP3">Downloadable Scene Matrix &amp; Prompt Kit</span>
-                  </div>
-                  <div class="takeaway-item">
-                    <i class="fa-solid fa-circle-check text-success"></i>
-                    <span id="swP4">Verifiable ICRW Completion Certificate</span>
-                  </div>
+                <!-- Key Session Highlights / Takeaways (Dynamic Grid) -->
+                <div class="spotlight-takeaways-grid mb-3" id="swTakeawaysContainer">
+                  @php
+                    $initialTakeaways = (!empty($firstWs['takeaways']) && is_array($firstWs['takeaways']))
+                      ? $firstWs['takeaways']
+                      : array_filter([$firstWs['p1'] ?? '', $firstWs['p2'] ?? '', $firstWs['p3'] ?? '', $firstWs['p4'] ?? '']);
+                  @endphp
+                  @foreach($initialTakeaways as $idx => $tItem)
+                    <div class="takeaway-item">
+                      <i class="fa-solid fa-circle-check text-success"></i>
+                      <span id="swP{{ $idx + 1 }}">{{ $tItem }}</span>
+                    </div>
+                  @endforeach
                 </div>
 
                 <!-- Live Schedule & Limited Seats Progress Box -->
@@ -354,25 +407,35 @@
                   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="spotlight-schedule-time" id="swSchedule">
                       <i class="fa-regular fa-calendar-check text-warning me-2"></i>
-                      Saturday &bull; 8:00 PM &ndash; 10:00 PM PKT
+                      {{ $firstWs['schedule'] ?? '' }}
                     </div>
                     <div class="spotlight-seats-info">
                       <i class="fa-solid fa-user-group text-primary me-1"></i>
-                      <strong id="swSeatsText">Only 7 of 25 Seats Left</strong>
+                      <strong id="swSeatsText">{{ $firstWs['seats'] ?? '' }}</strong>
                     </div>
                   </div>
                   <!-- Mini Progress Bar -->
                   <div class="spotlight-progress-wrap mt-2">
-                    <div class="spotlight-progress-bar" id="swSeatBar" style="width: 72%;"></div>
+                    <div class="spotlight-progress-bar" id="swSeatBar" style="width: {{ $firstWs['seatPercent'] ?? '70%' }};"></div>
                   </div>
                 </div>
 
                 <!-- CTA Row -->
-                <div class="spotlight-actions-row">
-                  <button type="button" onclick="openAuthModal('register')" class="btn-spotlight-whatsapp btn-spotlight-register" id="swRegBtn">
-                    <i class="fa-solid fa-user-plus fs-5"></i>
-                    <span>Register for Workshop</span>
-                  </button>
+                <div class="spotlight-actions-row d-flex align-items-center flex-wrap gap-2">
+                  @if(!empty($firstWs['is_enrolled']))
+                    <a href="{{ route('student.dashboard') }}" class="btn-spotlight-whatsapp btn-spotlight-register" id="swRegBtn" style="background: #059669; border-color: #059669; text-decoration: none;">
+                      <i class="fa-solid fa-circle-check fs-5"></i>
+                      <span>Already Enrolled • View in Dashboard</span>
+                    </a>
+                  @else
+                    <button type="button" onclick="joinActiveSpotlightWorkshop()" class="btn-spotlight-whatsapp btn-spotlight-register" id="swRegBtn">
+                      <i class="fa-solid fa-graduation-cap fs-5"></i>
+                      <span>{{ $workshopSec?->button_text ?: 'Register for Workshop' }}</span>
+                    </button>
+                  @endif
+                  <a href="{{ route('workshop.details') }}?id=WS-CW01" id="swDetailsBtn" class="btn btn-sm btn-outline-light rounded-pill px-3 py-2" style="font-weight: 600; font-size: 0.88rem; border: 1.5px solid rgba(255,255,255,0.4); text-decoration: none; color: #fff;">
+                    <i class="fa-solid fa-circle-info me-1"></i> Full Syllabus &amp; Modules
+                  </a>
                 </div>
 
               </div>
@@ -383,7 +446,9 @@
 
       </div>
     </section>
+    @endif
 
+    @if($facultySec || !$cmsPage)
     <!-- =======================================================
        ACADEMIC LEADERSHIP & DISTINGUISHED FACULTY
        ======================================================= -->
@@ -392,136 +457,86 @@
 
         <!-- Section Header -->
         <div class="text-center mb-5 reveal-on-scroll">
-          <span class="stream-section-badge">Academic Leadership</span>
-          <h2 class="stream-section-title">Faculty &amp; Experts on Board</h2>
+          <span class="stream-section-badge">{{ $facultySec?->badge_text ?: 'Academic Leadership' }}</span>
+          <h2 class="stream-section-title">{{ $facultySec?->title ?: 'Faculty & Experts on Board' }}</h2>
           <p class="stream-section-subtitle">
-            Learn directly from internationally acclaimed authors, university professors, researchers, and inclusive
-            pedagogy specialists.
+            {{ $facultySec?->subtitle ?: 'Learn directly from internationally acclaimed authors, university professors, researchers, and inclusive pedagogy specialists.' }}
           </p>
         </div>
 
         <!-- Faculty Grid -->
+        @php
+            $facultyMembers = ($facultySec?->dataGet('members')) ?: [];
+            $facultyPageActive = cms_page_active('faculty');
+        @endphp
         <div class="row g-4 align-items-stretch">
-
-          <!-- Faculty Member 1: Dr. Syrrina Ahsan Ali Haque -->
-          <div class="col-lg-6 reveal-slide-left">
-            <div class="faculty-card-testimonial interactive-hover-lift h-100">
-              <!-- Top Identity Row -->
-              <div class="faculty-id-header">
-                <div class="faculty-avatar-box">
-                  <a href="{{ route('faculty') }}#dr-syrrina" title="View Full Profile of Dr. Syrrina Ahsan Ali Haque">
-                    <img src="{{ asset('index/assets/faculty_syrrina.jpg') }}" alt="Dr. Syrrina Ahsan Ali Haque" class="faculty-avatar-img">
-                  </a>
-                  <span class="faculty-verified-seal" title="Verified Faculty"><i class="fa-solid fa-check"></i></span>
+          @foreach($facultyMembers as $mi => $member)
+            <div class="col-lg-6 {{ $mi % 2 === 0 ? 'reveal-slide-left' : 'reveal-slide-right' }}">
+              <div class="faculty-card-testimonial interactive-hover-lift h-100">
+                <div class="faculty-id-header">
+                  <div class="faculty-avatar-box">
+                    @if($facultyPageActive)
+                      <a href="{{ route('faculty') }}#{{ $member['anchor'] ?? '' }}" title="View Full Profile of {{ $member['name'] ?? '' }}">
+                        <img src="{{ cms_image($member['image'] ?? null, 'index/assets/faculty_syrrina.jpg') }}" alt="{{ $member['image_alt'] ?? ($member['name'] ?? '') }}" class="faculty-avatar-img" loading="lazy">
+                      </a>
+                    @else
+                      <img src="{{ cms_image($member['image'] ?? null, 'index/assets/faculty_syrrina.jpg') }}" alt="{{ $member['image_alt'] ?? ($member['name'] ?? '') }}" class="faculty-avatar-img" loading="lazy">
+                    @endif
+                    <span class="faculty-verified-seal" title="Verified Faculty"><i class="fa-solid fa-check"></i></span>
+                  </div>
+                  <div class="faculty-id-info">
+                    <h3 class="faculty-card-name" style="margin-bottom: 5px;">
+                      @if($facultyPageActive)
+                        <a href="{{ route('faculty') }}#{{ $member['anchor'] ?? '' }}" class="text-decoration-none text-reset" title="View Full Profile">
+                          {{ $member['name'] ?? '' }}
+                        </a>
+                      @else
+                        {{ $member['name'] ?? '' }}
+                      @endif
+                    </h3>
+                    <span class="faculty-badge-role">{{ $member['role'] ?? '' }}</span>
+                    <p class="faculty-card-subtitle">
+                      <i class="fa-solid fa-building-columns text-primary me-1"></i>
+                      {{ $member['affiliation'] ?? '' }}
+                    </p>
+                  </div>
                 </div>
-                <div class="faculty-id-info">
-                  <h3 class="faculty-card-name" style="margin-bottom: 5px;">
-                    <a href="{{ route('faculty') }}#dr-syrrina" class="text-decoration-none text-reset" title="View Full Profile">
-                      Dr. Syrrina Ahsan Ali Haque
-                    </a>
-                  </h3>
-                  <span class="faculty-badge-role">CEO &amp; Founder • Postdoc Fellow (USA)</span>
-                  <p class="faculty-card-subtitle">
-                    <i class="fa-solid fa-building-columns text-primary me-1"></i>
-                    Visiting Professor &amp; Former Head DELL, Univ. of Lahore
+
+                <div class="faculty-quote-box">
+                  <i class="fa-solid fa-quote-left faculty-quote-icon"></i>
+                  <p class="faculty-quote-text">
+                    &ldquo;{{ $member['quote'] ?? '' }}&rdquo;
                   </p>
                 </div>
-              </div>
 
-              <!-- Testimonial Quote Block -->
-              <div class="faculty-quote-box">
-                <i class="fa-solid fa-quote-left faculty-quote-icon"></i>
-                <p class="faculty-quote-text">
-                  &ldquo;Where Ideas become Words. Dedicated to bridging scholarly rigour and literary creativity across
-                  global borders, guiding learners from initial concepts to internationally published research.&rdquo;
-                </p>
-              </div>
+                @if(!empty($member['highlights']))
+                  <div class="faculty-highlights-row">
+                    @foreach($member['highlights'] as $hi => $hl)
+                      <span class="faculty-highlight-pill">
+                        <i class="fa-solid {{ $hi === 0 ? 'fa-trophy text-warning' : ($hi === 1 ? 'fa-graduation-cap text-primary' : 'fa-book-bookmark text-success') }}"></i> {{ $hl }}
+                      </span>
+                    @endforeach
+                  </div>
+                @endif
 
-              <!-- Highlights -->
-              <div class="faculty-highlights-row">
-                <span class="faculty-highlight-pill">
-                  <i class="fa-solid fa-trophy text-warning"></i> NeMLA Book Award Winner
-                </span>
-                <span class="faculty-highlight-pill">
-                  <i class="fa-solid fa-graduation-cap text-primary"></i> SUNY Buffalo Fellow
-                </span>
-                <span class="faculty-highlight-pill">
-                  <i class="fa-solid fa-book-bookmark text-success"></i> Bloomsbury Author
-                </span>
-              </div>
-
-              <!-- View Full Profile Action -->
-              <div class="faculty-card-action">
-                <a href="{{ route('faculty') }}#dr-syrrina" class="btn-faculty-view-more text-decoration-none" title="View Full Profile &amp; Accreditations">
-                  <span><i class="fa-regular fa-id-badge text-warning me-1"></i> View Full Profile &amp; Accreditations</span>
-                  <i class="fa-solid fa-arrow-right-long"></i>
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <!-- Faculty Member 2: Ms. Amber Arif -->
-          <div class="col-lg-6 reveal-slide-right">
-            <div class="faculty-card-testimonial interactive-hover-lift h-100">
-              <!-- Top Identity Row -->
-              <div class="faculty-id-header">
-                <div class="faculty-avatar-box">
-                  <a href="{{ route('faculty') }}#ms-amber" title="View Full Profile of Ms. Amber Arif">
-                    <img src="{{ asset('index/assets/faculty_amber.jpg') }}" alt="Ms. Amber Arif" class="faculty-avatar-img">
-                  </a>
-                  <span class="faculty-verified-seal" title="Verified Faculty"><i class="fa-solid fa-check"></i></span>
-                </div>
-                <div class="faculty-id-info">
-                  <h3 class="faculty-card-name" style="margin-bottom: 5px;">
-                    <a href="{{ route('faculty') }}#ms-amber" class="text-decoration-none text-reset" title="View Full Profile">
-                      Ms. Amber Arif
+                @if($facultyPageActive)
+                  <div class="faculty-card-action">
+                    <a href="{{ route('faculty') }}#{{ $member['anchor'] ?? '' }}" class="btn-faculty-view-more text-decoration-none" title="View Full Profile &amp; Accreditations">
+                      <span><i class="fa-regular fa-id-badge text-warning me-1"></i> View Full Profile &amp; Accreditations</span>
+                      <i class="fa-solid fa-arrow-right-long"></i>
                     </a>
-                  </h3>
-                  <span class="faculty-badge-role">Head of ICT, STEM &amp; Assistive Tech • Canada</span>
-                  <p class="faculty-card-subtitle">
-                    <i class="fa-solid fa-laptop-code text-info me-1"></i>
-                    Master’s in Computer Science • Assistive Technology Coach (Canada)
-                  </p>
-                </div>
-              </div>
-
-              <!-- Testimonial Quote Block -->
-              <div class="faculty-quote-box">
-                <i class="fa-solid fa-quote-left faculty-quote-icon"></i>
-                <p class="faculty-quote-text">
-                  &ldquo;Empowering every learner with adaptive technology and standardized exam mastery, guiding
-                  students to consistently secure top world and regional Cambridge distinctions.&rdquo;
-                </p>
-              </div>
-
-              <!-- Highlights -->
-              <div class="faculty-highlights-row">
-                <span class="faculty-highlight-pill">
-                  <i class="fa-solid fa-star text-warning"></i> World-Top Distinctions
-                </span>
-                <span class="faculty-highlight-pill">
-                  <i class="fa-solid fa-certificate text-primary"></i> UCLES &amp; Pearson Examiner
-                </span>
-                <span class="faculty-highlight-pill">
-                  <i class="fa-solid fa-universal-access text-success"></i> Assistive Tech (Canada)
-                </span>
-              </div>
-
-              <!-- View Full Profile Action -->
-              <div class="faculty-card-action">
-                <a href="{{ route('faculty') }}#ms-amber" class="btn-faculty-view-more text-decoration-none" title="View Full Profile &amp; Accreditations">
-                  <span><i class="fa-regular fa-id-badge text-warning me-1"></i> View Full Profile &amp; Accreditations</span>
-                  <i class="fa-solid fa-arrow-right-long"></i>
-                </a>
+                  </div>
+                @endif
               </div>
             </div>
-          </div>
-
+          @endforeach
         </div>
 
       </div>
     </section>
+    @endif
 
+    @if($certSec || !$cmsPage)
     <!-- =======================================================
        OFFICIAL CREDENTIAL VERIFICATION
        ======================================================= -->
@@ -531,33 +546,35 @@
           <div class="row align-items-center g-5">
             <div class="col-lg-6 reveal-slide-left">
               <span style="font-family: var(--font-display); font-size: 0.78rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--icrw-gold); font-weight: 700;">
-                Tamper-Proof Accreditations
+                {{ $certSec?->badge_text ?: 'Tamper-Proof Accreditations' }}
               </span>
               <h2 style="font-family: var(--font-serif); font-size: 2.4rem; color: #ffffff; font-weight: 700; margin-top: 8px; line-height: 1.2;">
-                Official Credential Verification System
+                {{ $certSec?->title ?: 'Official Credential Verification System' }}
               </h2>
               <p style="color: #cbd5e1; line-height: 1.65; margin-top: 14px; font-size: 0.95rem;">
-                Every certificate of completion issued by the Institute of Creative and Research Writing bears an
-                institutional registration code and digital seal. Academic institutions, publishers, and employers can
-                verify participant completion records instantly.
+                {{ $certSec?->description ?: 'Every certificate of completion issued by the Institute of Creative and Research Writing bears an institutional registration code and digital seal. Academic institutions, publishers, and employers can verify participant completion records instantly.' }}
               </p>
 
               <div class="mt-4">
                 <label for="certInput" style="font-size: 0.85rem; color: #cbd5e1; margin-bottom: 6px; display: block; font-weight: 500;">
-                  Enter Certificate Verification ID:
+                  {{ $certSec?->dataGet('input_label', 'Enter Certificate Verification ID:') }}
                 </label>
                 <div class="d-flex gap-2">
-                  <input type="text" id="certInput" placeholder="e.g. ICRW-2026-CW01" class="form-control" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 12px 18px; border-radius: 999px;">
+                  <input type="text" id="certInput" placeholder="{{ $certSec?->dataGet('placeholder', 'e.g. ICRW-2026-CW01') }}" class="form-control" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 12px 18px; border-radius: 999px;">
                   <button onclick="verifyCert()" class="btn btn-warning" style="background: var(--icrw-gold); border: none; color: #0d233a; font-weight: 700; padding: 12px 28px; border-radius: 999px; white-space: nowrap;">
-                    <i class="fa fa-shield-halved me-1"></i> Verify
+                    <i class="fa fa-shield-halved me-1"></i> {{ $certSec?->button_text ?: 'Verify' }}
                   </button>
                 </div>
-                <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 8px;">
-                  Try Sample Codes: 
-                  <span onclick="document.getElementById('certInput').value='ICRW-2026-CW01'; verifyCert();" style="color: var(--icrw-gold); cursor: pointer; text-decoration: underline;">ICRW-2026-CW01</span>
-                  | 
-                  <span onclick="document.getElementById('certInput').value='ICRW-2026-AR04'; verifyCert();" style="color: var(--icrw-gold); cursor: pointer; text-decoration: underline;">ICRW-2026-AR04</span>
-                </div>
+                @php $sampleCodes = ($certSec?->dataGet('sample_codes')) ?: ['ICRW-2026-CW01', 'ICRW-2026-AR04']; @endphp
+                @if(!empty($sampleCodes))
+                  <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 8px;">
+                    Try Sample Codes:
+                    @foreach($sampleCodes as $ci => $code)
+                      @if($ci > 0) | @endif
+                      <span onclick="document.getElementById('certInput').value='{{ $code }}'; verifyCert();" style="color: var(--icrw-gold); cursor: pointer; text-decoration: underline;">{{ $code }}</span>
+                    @endforeach
+                  </div>
+                @endif
               </div>
 
               <!-- Verification Result Box -->
@@ -567,9 +584,9 @@
 
             <div class="col-lg-6 text-center reveal-slide-right">
               <div style="position: relative; display: inline-block;">
-                <img src="{{ asset('index/assets/certificate.jpg') }}" alt="Official ICRW Certificate of Completion Specimen" class="cert-preview-img">
+                <img src="{{ cms_image($certSec?->image, 'index/assets/certificate.jpg') }}" alt="{{ $certSec?->image_alt ?: 'Official ICRW Certificate of Completion Specimen' }}" class="cert-preview-img" loading="lazy">
                 <div style="margin-top: 12px; font-size: 0.82rem; color: #94a3b8; font-style: italic;">
-                  Official ICRW Certificate Specimen with Medallion Seal &amp; Verification QR
+                  {{ $certSec?->dataGet('image_caption', 'Official ICRW Certificate Specimen with Medallion Seal & Verification QR') }}
                 </div>
               </div>
             </div>
@@ -577,7 +594,9 @@
         </div>
       </div>
     </section>
+    @endif
 
+    @if($portalSec || !$cmsPage)
     <!-- =======================================================
        STUDENT PORTAL & E-LIBRARY SECTION
        ======================================================= -->
@@ -586,44 +605,37 @@
         <div class="row align-items-center g-5">
           <div class="col-lg-6 reveal-slide-left">
             <span style="font-family: var(--font-display); font-size: 0.8rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--icrw-sage); font-weight: 700;">
-              Virtual Campus
+              {{ $portalSec?->badge_text ?: 'Virtual Campus' }}
             </span>
             <h2 style="font-family: var(--font-serif); font-size: 2.5rem; color: var(--icrw-navy); font-weight: 700; margin-top: 8px;">
-              Integrated Student Portal &amp; Manuscript Sandbox
+              {{ $portalSec?->title ?: 'Integrated Student Portal & Manuscript Sandbox' }}
             </h2>
             <p style="color: #475569; line-height: 1.7; margin-top: 16px; font-size: 0.95rem;">
-              Enrolled participants receive dedicated access to our secure student workspace. Submit weekly drafts,
-              access recorded lectures from international masterclasses, and receive line-by-line editorial feedback
-              directly from mentors.
+              {{ $portalSec?->description ?: 'Enrolled participants receive dedicated access to our secure student workspace. Submit weekly drafts, access recorded lectures from international masterclasses, and receive line-by-line editorial feedback directly from mentors.' }}
             </p>
 
+            @php
+                $portalFeatures = ($portalSec?->dataGet('portal_features')) ?: [
+                    ['title' => 'Recorded Lecture Archives', 'desc' => 'Never miss a live session; review HD class recordings anytime.', 'icon' => 'fa fa-folder-closed text-success'],
+                    ['title' => 'Manuscript Critiques & Rubrics', 'desc' => 'Detailed rubric feedback on fiction and scholarly drafts.', 'icon' => 'fa fa-file-lines text-primary'],
+                    ['title' => 'Verifiable Digital Credentials', 'desc' => 'Direct download of tamper-proof certificates upon evaluation.', 'icon' => 'fa fa-award text-warning'],
+                ];
+            @endphp
             <div class="d-flex flex-column gap-3 mt-4">
-              <div class="p-3 rounded-3 d-flex align-items-center gap-3 interactive-hover-lift stagger-child stagger-delay-1" style="background: #f8faf9; border: 1px solid #e2ece6;">
-                <i class="fa fa-folder-closed text-success fs-4"></i>
-                <div>
-                  <strong style="color: var(--icrw-navy); font-size: 0.95rem; display: block;">Recorded Lecture Archives</strong>
-                  <span style="font-size: 0.82rem; color: #64748b;">Never miss a live session; review HD class recordings anytime.</span>
+              @foreach($portalFeatures as $pi => $pf)
+                <div class="p-3 rounded-3 d-flex align-items-center gap-3 interactive-hover-lift stagger-child stagger-delay-{{ ($pi % 3) + 1 }}" style="background: #f8faf9; border: 1px solid #e2ece6;">
+                  <i class="{{ $pf['icon'] ?? 'fa fa-check-circle text-success' }} fs-4"></i>
+                  <div>
+                    <strong style="color: var(--icrw-navy); font-size: 0.95rem; display: block;">{{ $pf['title'] ?? '' }}</strong>
+                    <span style="font-size: 0.82rem; color: #64748b;">{{ $pf['desc'] ?? '' }}</span>
+                  </div>
                 </div>
-              </div>
-              <div class="p-3 rounded-3 d-flex align-items-center gap-3 interactive-hover-lift stagger-child stagger-delay-2" style="background: #f8faf9; border: 1px solid #e2ece6;">
-                <i class="fa fa-file-lines text-primary fs-4"></i>
-                <div>
-                  <strong style="color: var(--icrw-navy); font-size: 0.95rem; display: block;">Manuscript Critiques &amp; Rubrics</strong>
-                  <span style="font-size: 0.82rem; color: #64748b;">Detailed rubric feedback on fiction and scholarly drafts.</span>
-                </div>
-              </div>
-              <div class="p-3 rounded-3 d-flex align-items-center gap-3 interactive-hover-lift stagger-child stagger-delay-3" style="background: #f8faf9; border: 1px solid #e2ece6;">
-                <i class="fa fa-award text-warning fs-4"></i>
-                <div>
-                  <strong style="color: var(--icrw-navy); font-size: 0.95rem; display: block;">Verifiable Digital Credentials</strong>
-                  <span style="font-size: 0.82rem; color: #64748b;">Direct download of tamper-proof certificates upon evaluation.</span>
-                </div>
-              </div>
+              @endforeach
             </div>
 
             <div class="mt-4">
               <button onclick="openStudentPortal()" class="header-cta-btn" style="padding: 13px 30px;">
-                Launch Interactive Portal Demo →
+                {{ $portalSec?->button_text ?: 'Launch Interactive Portal Demo →' }}
               </button>
             </div>
           </div>
@@ -634,15 +646,16 @@
               <div class="d-flex justify-content-between align-items-center mb-4">
                 <div>
                   <span style="font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--icrw-gold); font-family: var(--font-display); font-weight: 700;">
-                    Open Scholarly Access
+                    {{ $portalSec?->dataGet('elibrary_badge', 'Open Scholarly Access') }}
                   </span>
-                  <h3 style="font-family: var(--font-serif); font-size: 1.6rem; color: #fff; margin: 4px 0 0;">ICRW Digital E-Library</h3>
+                  <h3 style="font-family: var(--font-serif); font-size: 1.6rem; color: #fff; margin: 4px 0 0;">
+                    {{ $portalSec?->dataGet('elibrary_title', 'ICRW Digital E-Library') }}
+                  </h3>
                 </div>
                 <i class="fa fa-book-bookmark" style="font-size: 32px; color: var(--icrw-gold);"></i>
               </div>
               <p style="font-size: 0.88rem; color: #cbd5e1; line-height: 1.6; margin-bottom: 24px;">
-                Curated repository of academic style guides, citation cheat sheets (APA 7th, MLA 9th, Chicago), literary
-                journals, and manuscript submission checklists.
+                {{ $portalSec?->dataGet('elibrary_description', 'Curated repository of academic style guides, citation cheat sheets (APA 7th, MLA 9th, Chicago), literary journals, and manuscript submission checklists.') }}
               </p>
 
               <div class="d-flex flex-column gap-2" id="libraryItemsList">
@@ -651,7 +664,7 @@
 
               <div class="mt-4 text-center">
                 <button onclick="showToast('Downloading complete ICRW Academic Guidebook PDF...')" class="btn btn-outline-light btn-sm rounded-pill px-4">
-                  <i class="fa fa-download me-1"></i> Download Complete Resource Bundle
+                  <i class="fa fa-download me-1"></i> {{ $portalSec?->dataGet('elibrary_button', 'Download Complete Resource Bundle') }}
                 </button>
               </div>
             </div>
@@ -659,7 +672,14 @@
         </div>
       </div>
     </section>
+    @endif
 
+    {{-- Render any additional custom sections created by admin for Home --}}
+    @foreach($extraSections as $extra)
+      @include('index.partials.custom-section', ['section' => $extra])
+    @endforeach
+
+    @if($disclaimerSec || !$cmsPage)
     <!-- =======================================================
        OFFICIAL DISCLAIMER BANNER
        ======================================================= -->
@@ -669,81 +689,56 @@
           <div class="d-flex align-items-center gap-3">
             <i class="fa fa-scale-balanced fs-3 text-warning"></i>
             <div>
-              <strong style="color: var(--icrw-navy); font-size: 0.95rem; display: block;">Institutional Policy – Guest Speakers &amp; Contributors</strong>
+              <strong style="color: var(--icrw-navy); font-size: 0.95rem; display: block;">{{ $disclaimerSec?->title ?: 'Institutional Policy – Guest Speakers & Contributors' }}</strong>
               <span style="font-size: 0.82rem; color: #64748b;">
-                Views and expressions shared by guest speakers during live workshops are their own and do not necessarily reflect ICRW official policies.
+                {{ $disclaimerSec?->description ?: 'Views and expressions shared by guest speakers during live workshops are their own and do not necessarily reflect ICRW official policies.' }}
               </span>
             </div>
           </div>
           <button onclick="openDisclaimerModal()" class="btn btn-outline-dark btn-sm rounded-pill px-3" style="font-size: 0.82rem; font-weight: 600;">
-            Read Full Disclaimer
+            {{ $disclaimerSec?->button_text ?: 'Read Full Disclaimer' }}
           </button>
         </div>
       </div>
     </section>
+    @endif
 
 @endsection
 
 @push('scripts')
   <script>
-    // Single Workshop Spotlight Data
-    const singleWorkshopsData = {
-      creative: {
-        badge: "Stream 01 &bull; Creative Writing &amp; Fiction",
-        badgeClass: "stream-pill-creative",
-        trackTag: "Creative Writing Masterclass",
-        title: "Fiction Architecture &amp; Scene Psychology",
-        desc: "An intensive 2-hour craft masterclass designed to elevate narrative pacing, scene-by-scene conflict dynamics, and subtextual tension. Bring your current opening pages for live line-by-line critique.",
-        img: "{{ asset('index/images/custom/track_creative.jpg') }}",
-        schedule: "Saturday &bull; 8:00 PM &ndash; 10:00 PM PKT",
-        duration: "120-Min Live Intensive",
-        seats: "Only 7 of 25 Seats Left",
-        seatPercent: "72%",
-        p1: "Three-Act Structure & Dynamic Scene Pacing",
-        p2: "Direct Line-by-Line Manuscript Critique",
-        p3: "Downloadable Scene Matrix & Prompt Kit",
-        p4: "Verifiable ICRW Completion Certificate",
-        waMsg: "Hello ICRW, I would like to register for the single masterclass: Fiction Architecture & Scene Psychology"
-      },
-      academic: {
-        badge: "Stream 02 &bull; Academic &amp; Research Writing",
-        badgeClass: "stream-pill-academic",
-        trackTag: "Academic Research Clinic",
-        title: "Systematic Literature Review &amp; Synthesis Matrices",
-        desc: "Build PRISMA-compliant search flows, thematic coding spreadsheets, and synthesize hundreds of academic papers into coherent scholarly arguments with published mentor critique.",
-        img: "{{ asset('index/images/custom/track_academic.jpg') }}",
-        schedule: "Sunday &bull; 3:00 PM &ndash; 5:00 PM PKT",
-        duration: "120-Min Live Intensive",
-        seats: "Only 9 of 25 Seats Left",
-        seatPercent: "64%",
-        p1: "PRISMA-Compliant Search Protocols",
-        p2: "Live Review of Draft Synthesis Tables",
-        p3: "Excel Synthesis & Thematic Templates",
-        p4: "Verifiable ICRW Completion Certificate",
-        waMsg: "Hello ICRW, I would like to register for the single masterclass: Systematic Literature Review & Synthesis Matrices"
-      },
-      professional: {
-        badge: "Stream 03 &bull; Professional &amp; Digital Writing",
-        badgeClass: "stream-pill-professional",
-        trackTag: "Professional Writing Intensive",
-        title: "Thought Leadership Op-Eds &amp; Media Commentary",
-        desc: "Pitch leading national and international dailies (Dawn, Tribune, Al Jazeera) and write compelling analytical op-eds that influence opinion and establish professional authority.",
-        img: "{{ asset('index/images/custom/track_professional.jpg') }}",
-        schedule: "Friday &bull; 7:30 PM &ndash; 9:30 PM PKT",
-        duration: "120-Min Live Intensive",
-        seats: "Only 6 of 20 Seats Left",
-        seatPercent: "70%",
-        p1: "Op-Ed Hook Craft & Media Pitching Strategy",
-        p2: "Live Headline & Lead Editorial Critique",
-        p3: "Editor Pitch Email Samples & Style Deck",
-        p4: "Verifiable ICRW Completion Certificate",
-        waMsg: "Hello ICRW, I would like to register for the single masterclass: Thought Leadership Op-Eds & Media Commentary"
-      }
+    // Single Workshop Spotlight Data (CMS Driven)
+    const singleWorkshopsData = @json($spotlightWorkshopsResolved);
+    let currentSpotlightKey = 'creative';
+    const spotlightWorkshopCodes = {
+      'creative': 'WS-CW01',
+      'academic': 'WS-AR01',
+      'professional': 'WS-PD01'
     };
 
+    function joinActiveSpotlightWorkshop() {
+      const data = singleWorkshopsData[currentSpotlightKey];
+      if (data && data.is_enrolled) {
+        window.location.href = "{{ route('student.dashboard') }}";
+        return;
+      }
+      const targetId = data ? (data.workshop_id || data.workshop_code || currentSpotlightKey) : 'WS-LIVE-AR01';
+      if (typeof openStudentJoinModal === 'function') {
+        openStudentJoinModal(targetId);
+      } else {
+        window.location.href = "{{ route('workshop.details') }}";
+      }
+    }
+
     function switchSingleWorkshop(streamKey, tabBtn) {
+      currentSpotlightKey = streamKey;
       const data = singleWorkshopsData[streamKey];
       if (!data) return;
+
+      const detailsBtn = document.getElementById('swDetailsBtn');
+      if (detailsBtn) {
+        detailsBtn.href = "{{ route('workshop.details') }}?id=" + encodeURIComponent(spotlightWorkshopCodes[streamKey] || 'WS-CW01');
+      }
 
       document.querySelectorAll('.single-ws-tab-btn').forEach(btn => btn.classList.remove('active'));
       if (tabBtn) tabBtn.classList.add('active');
@@ -752,52 +747,76 @@
       if (card) {
         card.classList.add('fade-transition');
         setTimeout(() => {
+          const instName = document.getElementById('swInstructorName');
+          if (instName) instName.innerText = data.instructor_name || 'Dr. Syrrina Ahsan Ali Haque';
+          const instAvatar = document.getElementById('swInstructorAvatar');
+          if (instAvatar && data.instructor_avatar) instAvatar.src = data.instructor_avatar;
+
           const badgeEl = document.getElementById('swBadge');
           if (badgeEl) {
-            badgeEl.innerHTML = data.badge;
-            badgeEl.className = 'stream-badge-pill ' + data.badgeClass;
+            badgeEl.innerHTML = data.badge || '';
+            badgeEl.className = 'stream-badge-pill ' + (data.badgeClass || '');
           }
           const trackEl = document.getElementById('swTrackTag');
-          if (trackEl) trackEl.innerText = data.trackTag;
+          if (trackEl) trackEl.innerText = data.trackTag || '';
           const titleEl = document.getElementById('swTitle');
-          if (titleEl) titleEl.innerHTML = data.title;
+          if (titleEl) titleEl.innerText = data.title || '';
           const descEl = document.getElementById('swDesc');
-          if (descEl) descEl.innerText = data.desc;
+          if (descEl) descEl.innerText = data.desc || '';
           const imgEl = document.getElementById('swImg');
-          if (imgEl) imgEl.src = data.img;
+          if (imgEl && data.img) imgEl.src = data.img;
           const schedEl = document.getElementById('swSchedule');
-          if (schedEl) schedEl.innerHTML = '<i class="fa-regular fa-calendar-check text-warning me-2"></i>' + data.schedule;
+          if (schedEl) schedEl.innerHTML = '<i class="fa-regular fa-calendar-check text-warning me-2"></i>' + (data.schedule || '');
           const durEl = document.getElementById('swDuration');
-          if (durEl) durEl.innerHTML = '<i class="fa-regular fa-clock text-info me-2"></i>' + data.duration;
+          if (durEl) durEl.innerHTML = '<i class="fa-regular fa-clock text-info me-2"></i>' + (data.duration || '');
           const seatsEl = document.getElementById('swSeatsText');
-          if (seatsEl) seatsEl.innerText = data.seats;
+          if (seatsEl) seatsEl.innerText = data.seats || '';
           const barEl = document.getElementById('swSeatBar');
-          if (barEl) barEl.style.width = data.seatPercent;
+          if (barEl) barEl.style.width = data.seatPercent || '70%';
 
-          const p1 = document.getElementById('swP1');
-          if (p1) p1.innerText = data.p1;
-          const p2 = document.getElementById('swP2');
-          if (p2) p2.innerText = data.p2;
-          const p3 = document.getElementById('swP3');
-          if (p3) p3.innerText = data.p3;
-          const p4 = document.getElementById('swP4');
-          if (p4) p4.innerText = data.p4;
+          const takeawaysContainer = document.getElementById('swTakeawaysContainer');
+          if (takeawaysContainer) {
+            const list = (Array.isArray(data.takeaways) && data.takeaways.length > 0)
+              ? data.takeaways
+              : [data.p1, data.p2, data.p3, data.p4].filter(Boolean);
+            takeawaysContainer.innerHTML = list.map((item, idx) => `
+              <div class="takeaway-item">
+                <i class="fa-solid fa-circle-check text-success"></i>
+                <span id="swP${idx + 1}">${item}</span>
+              </div>
+            `).join('');
+          }
 
           const waBtn = document.getElementById('swWaBtn');
-          if (waBtn && waBtn.tagName === 'A') waBtn.href = 'https://wa.me/923001234279?text=' + encodeURIComponent(data.waMsg);
+          if (waBtn && waBtn.tagName === 'A') waBtn.href = 'https://wa.me/{{ $whatsappDigits }}?text=' + encodeURIComponent(data.waMsg || '');
+
+          const regBtn = document.getElementById('swRegBtn');
+          if (regBtn) {
+            if (data.is_enrolled) {
+              regBtn.style.background = '#059669';
+              regBtn.style.borderColor = '#059669';
+              regBtn.innerHTML = '<i class="fa-solid fa-circle-check fs-5"></i> <span>Already Enrolled • View in Dashboard</span>';
+              regBtn.onclick = function(e) {
+                if (e) e.preventDefault();
+                window.location.href = "{{ route('student.dashboard') }}";
+              };
+            } else {
+              regBtn.style.background = '';
+              regBtn.style.borderColor = '';
+              regBtn.innerHTML = '<i class="fa-solid fa-graduation-cap fs-5"></i> <span>{{ $workshopSec?->button_text ?: "Register for Workshop" }}</span>';
+              regBtn.onclick = function() {
+                joinActiveSpotlightWorkshop();
+              };
+            }
+          }
 
           card.classList.remove('fade-transition');
         }, 180);
       }
     }
 
-    // E-Library Resources
-    const libraryItems = [
-      { title: "APA 7th Edition Comprehensive Style Guide & Reference Sheet", type: "PDF Guide", size: "2.4 MB" },
-      { title: "Academic Journal Article Submission & Peer-Review Checklist", type: "Checklist", size: "850 KB" },
-      { title: "The Craft of Flash Fiction: Micro-Narrative Structure Handbook", type: "Monograph", size: "1.8 MB" },
-      { title: "Turnitin Similarity Reduction & Scholarly Paraphrasing Kit", type: "Toolkit", size: "1.1 MB" }
-    ];
+    // E-Library Resources (CMS Driven)
+    const libraryItems = @json($elibItemsJs);
 
     function renderLibrary() {
       const container = document.getElementById("libraryItemsList");
@@ -813,7 +832,7 @@
             <i class="fa fa-file-pdf text-danger"></i>
             <div style="font-size: 0.84rem; color: #fff;">${item.title}</div>
           </div>
-          <button onclick="showToast('Downloading: ${item.title}')" class="btn btn-sm btn-link text-warning p-0" style="text-decoration: none; font-size: 0.8rem; white-space: nowrap;">
+          <button onclick="showToast('Downloading: ${item.title.replace(/'/g, "\\'")}')" class="btn btn-sm btn-link text-warning p-0" style="text-decoration: none; font-size: 0.8rem; white-space: nowrap;">
             <i class="fa fa-download me-1"></i> ${item.size}
           </button>
         `;
@@ -872,21 +891,9 @@
     // Global flag tracking preloader status
     let isPreloaderComplete = false;
 
-    // Typewriter
+    // Typewriter (CMS Driven)
     (function initHeroTypewriter() {
-      const heroWords = [
-        { text: "Master", isHighlight: false },
-        { text: "the", isHighlight: false },
-        { text: "Art", isHighlight: false },
-        { text: "of", isHighlight: false },
-        { text: "Writing", isHighlight: false },
-        { text: "Through", isHighlight: false, isEndPhrase: true },
-        { text: "Live", isHighlight: true },
-        { text: "Interactive", isHighlight: true },
-        { text: "Workshops", isHighlight: true, isEndPhrase: true },
-        { text: "&", isHighlight: false },
-        { text: "Masterclasses", isHighlight: false }
-      ];
+      const heroWords = @json($heroWordsJs);
 
       const charList = [];
       heroWords.forEach(function (w, wIdx) {
@@ -908,7 +915,6 @@
 
       let typewriterTimer = null;
       let loopTimer = null;
-      let isBackspacing = false;
       let currentIndex = 0;
       let isStarted = false;
 
@@ -925,15 +931,9 @@
             html += '</span>';
             inHighlight = false;
           }
-          if (item.char === '&') {
-            html += '&amp;';
-          } else {
-            html += item.char;
-          }
+          html += (item.char === '&') ? '&amp;' : item.char;
         }
-        if (inHighlight) {
-          html += '</span>';
-        }
+        if (inHighlight) html += '</span>';
         return html;
       }
 
@@ -950,11 +950,8 @@
           textEl.innerHTML = renderHTML(currentIndex);
           currentIndex++;
           typewriterTimer = setTimeout(typeNextChar, config.charSpeed);
-        } else {
-          isBackspacing = false;
-          if (config.loop) {
-            loopTimer = setTimeout(startBackspace, config.loopDelay);
-          }
+        } else if (config.loop) {
+          loopTimer = setTimeout(startBackspace, config.loopDelay);
         }
       }
 
@@ -970,7 +967,6 @@
           textEl.innerHTML = '';
           typewriterTimer = setTimeout(function () {
             currentIndex = 0;
-            isBackspacing = false;
             typeNextChar();
           }, 500);
         }
@@ -978,7 +974,6 @@
 
       function startBackspace() {
         clearTimers();
-        isBackspacing = true;
         backspaceChar();
       }
 
@@ -988,7 +983,6 @@
         if (!forceRestart && isStarted) return;
         isStarted = true;
         clearTimers();
-        isBackspacing = false;
         currentIndex = 0;
         textEl.innerHTML = '';
         typewriterTimer = setTimeout(typeNextChar, 180);
@@ -1004,7 +998,7 @@
     (function () {
       const preloader = document.getElementById('icrwPreloader');
       const statusEl = document.getElementById('preloaderStatusText');
-      const minDisplayTime = 1200; // Snappy 1.2s smooth glide (eliminates sluggish wait)
+      const minDisplayTime = 1200;
       const startTime = Date.now();
       let heroInTriggered = false;
 
@@ -1107,4 +1101,3 @@
     });
   </script>
 @endpush
-

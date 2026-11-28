@@ -72,6 +72,48 @@ class AdminPortalTest extends TestCase
         $response->assertSee('Super Administrator');
     }
 
+    public function test_admin_can_update_role_permissions(): void
+    {
+        $admin = User::where('email', 'admin@icrw.net')->first();
+        $role = Role::where('slug', 'super-admin')->first();
+
+        $permIds = Permission::whereIn('slug', ['users.view', 'roles.view'])->pluck('id')->map(fn($id) => (string) $id)->toArray();
+
+        $response = $this->actingAs($admin)->postJson("/roles/{$role->id}/update", [
+            'name'        => 'Super Administrator',
+            'permissions' => $permIds,
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson(['success' => true]);
+
+        $this->assertEquals(2, $role->fresh()->permissions()->count());
+    }
+
+    public function test_revoking_permission_from_role_blocks_access_and_hides_menu(): void
+    {
+        $admin = User::where('email', 'admin@icrw.net')->first();
+        $role = Role::where('slug', 'super-admin')->first();
+
+        // Initially has cms.view and can access CMS
+        $this->actingAs($admin)->get('/admin/cms/pages')->assertStatus(200);
+
+        // Revoke cms permissions from role (keep only users.view & roles.view)
+        $permIds = Permission::whereIn('slug', ['users.view', 'roles.view'])->pluck('id')->toArray();
+        $role->permissions()->sync($permIds);
+
+        // Now cms.view is revoked
+        $this->assertFalse($admin->fresh()->hasPermission('cms.view'));
+
+        // Route is blocked with 403 Forbidden
+        $this->actingAs($admin->fresh())->get('/admin/cms/pages')->assertStatus(403);
+
+        // Sidebar does not show Pages & Sections
+        $dashboardResponse = $this->actingAs($admin->fresh())->get('/admin/dashboard');
+        $dashboardResponse->assertStatus(200);
+        $dashboardResponse->assertDontSee('Pages &amp; Sections');
+    }
+
     public function test_super_admin_can_access_permissions_management(): void
     {
         $admin = User::where('email', 'admin@icrw.net')->first();
@@ -102,5 +144,28 @@ class AdminPortalTest extends TestCase
         $response = $this->actingAs($admin)->postJson('/admin/cache-clear');
         $response->assertStatus(200);
         $response->assertJson(['success' => true]);
+    }
+
+    public function test_idle_session_timeout_automatically_logs_out_admin(): void
+    {
+        $admin = User::where('email', 'admin@icrw.net')->first();
+
+        // Keep-alive refreshes session cleanly
+        $this->actingAs($admin)
+            ->postJson('/admin/keep-alive')
+            ->assertStatus(200)
+            ->assertJson(['status' => true]);
+
+        // Simulate 20 minutes of inactivity (exceeds 15-minute default)
+        $response = $this->actingAs($admin)
+            ->withSession(['admin_last_activity' => now()->subMinutes(20)->timestamp])
+            ->get('/admin/dashboard');
+
+        $response->assertRedirect('/admin/login');
+        $this->assertGuest();
+
+        $this->assertTrue(
+            ActivityLog::where('action', 'IDLE_TIMEOUT_LOGOUT')->where('user_id', $admin->id)->exists()
+        );
     }
 }

@@ -143,7 +143,7 @@ class RoleController extends Controller
 
         ActivityLogger::log('Roles', 'CREATE', "Created security role: {$role->name}");
 
-        if ($request->ajax()) {
+        if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => "Role '{$role->name}' created successfully.",
@@ -180,23 +180,18 @@ class RoleController extends Controller
 
         $role->update($data);
 
-        // System super-admin keeps all permissions
-        if ($role->slug === 'super-admin') {
-            $role->permissions()->sync(Permission::pluck('id')->toArray());
-        } else {
-            $permIds = [];
-            if (!empty($validated['permissions'])) {
-                $permIds = Permission::whereIn('id', $validated['permissions'])
-                    ->orWhereIn('name', $validated['permissions'])
-                    ->pluck('id')
-                    ->toArray();
-            }
-            $role->permissions()->sync($permIds);
+        $permIds = [];
+        if (!empty($validated['permissions'])) {
+            $permIds = Permission::whereIn('id', $validated['permissions'])
+                ->orWhereIn('name', $validated['permissions'])
+                ->pluck('id')
+                ->toArray();
         }
+        $role->permissions()->sync($permIds);
 
         ActivityLogger::log('Roles', 'UPDATE', "Updated role and permissions for: {$role->name}");
 
-        if ($request->ajax()) {
+        if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => "Role '{$role->name}' updated successfully.",
@@ -211,14 +206,14 @@ class RoleController extends Controller
         $role = Role::findOrFail($id);
 
         if ($role->is_system) {
-            if ($request->ajax()) {
+            if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['message' => "System core role '{$role->name}' cannot be deleted."], 403);
             }
             return back()->with('error', "System core role '{$role->name}' cannot be deleted.");
         }
 
         if ($role->users()->count() > 0) {
-            if ($request->ajax()) {
+            if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['message' => "Cannot delete role because {$role->users()->count()} user(s) are assigned to it."], 403);
             }
             return back()->with('error', "Cannot delete role because {$role->users()->count()} user(s) are assigned to it.");
@@ -230,7 +225,7 @@ class RoleController extends Controller
 
         ActivityLogger::log('Roles', 'DELETE', "Deleted role: {$name}");
 
-        if ($request->ajax()) {
+        if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => "Role '{$name}' was deleted.",

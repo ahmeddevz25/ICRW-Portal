@@ -1,0 +1,441 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\CmsPage;
+use App\Models\CmsSection;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class CmsSectionController extends Controller
+{
+    public function index(CmsPage $page)
+    {
+        $sections = $page->sections()->get();
+
+        return view('admin.cms.sections.index', [
+            'page'         => $page,
+            'sections'     => $sections,
+            'sectionTypes' => CmsSection::TYPES,
+        ]);
+    }
+
+    public function create(CmsPage $page)
+    {
+        $nextOrder = ((int) $page->sections()->max('sort_order')) + 1;
+
+        return view('admin.cms.sections.form', [
+            'page'         => $page,
+            'section'      => new CmsSection(['sort_order' => $nextOrder, 'is_active' => true, 'section_type' => 'custom_content']),
+            'sectionTypes' => CmsSection::TYPES,
+            'isEdit'       => false,
+        ]);
+    }
+
+    public function store(Request $request, CmsPage $page)
+    {
+        $keyInput = $request->filled('section_key')
+            ? Str::slug($request->section_key, '_')
+            : Str::slug($request->name, '_');
+
+        $request->merge(['section_key' => $keyInput]);
+
+        $validated = $request->validate([
+            'name'                  => ['required', 'string', 'max:150'],
+            'section_key'           => [
+                'required', 'string', 'max:100',
+                Rule::unique('cms_sections', 'section_key')->where('page_id', $page->id),
+            ],
+            'section_type'          => ['required', 'string', Rule::in(array_keys(CmsSection::TYPES))],
+            'badge_text'            => ['nullable', 'string', 'max:150'],
+            'title'                 => ['nullable', 'string', 'max:255'],
+            'subtitle'              => ['nullable', 'string', 'max:1000'],
+            'description'           => ['nullable', 'string'],
+            'image_file'            => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,svg', 'max:5120'],
+            'image_alt'             => ['nullable', 'string', 'max:255'],
+            'button_text'           => ['nullable', 'string', 'max:120'],
+            'button_link'           => ['nullable', 'string', 'max:255'],
+            'secondary_button_text' => ['nullable', 'string', 'max:120'],
+            'secondary_button_link' => ['nullable', 'string', 'max:255'],
+            'sort_order'            => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $imagePath = $request->input('existing_image');
+        if ($request->hasFile('image_file')) {
+            $imagePath = $this->uploadImage($request->file('image_file'), $page->slug . '_' . $validated['section_key']);
+        }
+
+        $dataPayload = $this->buildDynamicDataPayload($request, $validated['section_type'], [], $page->slug . '_' . $validated['section_key']);
+
+        $section = $page->sections()->create([
+            'name'                  => $validated['name'],
+            'section_key'           => $validated['section_key'],
+            'section_type'          => $validated['section_type'],
+            'badge_text'            => $validated['badge_text'] ?? null,
+            'title'                 => $validated['title'] ?? null,
+            'subtitle'              => $validated['subtitle'] ?? null,
+            'description'           => $validated['description'] ?? null,
+            'image'                 => $imagePath,
+            'image_alt'             => $validated['image_alt'] ?? $validated['title'] ?? $validated['name'],
+            'button_text'           => $validated['button_text'] ?? null,
+            'button_link'           => $validated['button_link'] ?? null,
+            'secondary_button_text' => $validated['secondary_button_text'] ?? null,
+            'secondary_button_link' => $validated['secondary_button_link'] ?? null,
+            'data'                  => $dataPayload,
+            'sort_order'            => (int) ($validated['sort_order'] ?? 0),
+            'is_active'             => $request->boolean('is_active', true),
+        ]);
+
+        return redirect()
+            ->route('cms.sections.index', $page->id)
+            ->with('success', "Section '{$section->name}' [{$section->section_key}] created successfully.");
+    }
+
+    public function edit(CmsPage $page, CmsSection $section)
+    {
+        abort_unless($section->page_id === $page->id, 404);
+
+        return view('admin.cms.sections.form', [
+            'page'         => $page,
+            'section'      => $section,
+            'sectionTypes' => CmsSection::TYPES,
+            'isEdit'       => true,
+        ]);
+    }
+
+    public function update(Request $request, CmsPage $page, CmsSection $section)
+    {
+        abort_unless($section->page_id === $page->id, 404);
+
+        $keyInput = $request->filled('section_key')
+            ? Str::slug($request->section_key, '_')
+            : $section->section_key;
+
+        $request->merge(['section_key' => $keyInput]);
+
+        $validated = $request->validate([
+            'name'                  => ['required', 'string', 'max:150'],
+            'section_key'           => [
+                'required', 'string', 'max:100',
+                Rule::unique('cms_sections', 'section_key')->where('page_id', $page->id)->ignore($section->id),
+            ],
+            'section_type'          => ['required', 'string', Rule::in(array_keys(CmsSection::TYPES))],
+            'badge_text'            => ['nullable', 'string', 'max:150'],
+            'title'                 => ['nullable', 'string', 'max:255'],
+            'subtitle'              => ['nullable', 'string', 'max:1000'],
+            'description'           => ['nullable', 'string'],
+            'image_file'            => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,svg', 'max:5120'],
+            'image_alt'             => ['nullable', 'string', 'max:255'],
+            'button_text'           => ['nullable', 'string', 'max:120'],
+            'button_link'           => ['nullable', 'string', 'max:255'],
+            'secondary_button_text' => ['nullable', 'string', 'max:120'],
+            'secondary_button_link' => ['nullable', 'string', 'max:255'],
+            'sort_order'            => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $imagePath = $section->image;
+        if ($request->boolean('remove_image')) {
+            $imagePath = null;
+        }
+        if ($request->hasFile('image_file')) {
+            $imagePath = $this->uploadImage($request->file('image_file'), $page->slug . '_' . $validated['section_key']);
+        }
+
+        $dataPayload = $this->buildDynamicDataPayload(
+            $request,
+            $validated['section_type'],
+            $section->data ?? [],
+            $page->slug . '_' . $validated['section_key']
+        );
+
+        $section->update([
+            'name'                  => $validated['name'],
+            'section_key'           => $validated['section_key'],
+            'section_type'          => $validated['section_type'],
+            'badge_text'            => $validated['badge_text'] ?? null,
+            'title'                 => $validated['title'] ?? null,
+            'subtitle'              => $validated['subtitle'] ?? null,
+            'description'           => $validated['description'] ?? null,
+            'image'                 => $imagePath,
+            'image_alt'             => $validated['image_alt'] ?? $validated['title'] ?? $validated['name'],
+            'button_text'           => $validated['button_text'] ?? null,
+            'button_link'           => $validated['button_link'] ?? null,
+            'secondary_button_text' => $validated['secondary_button_text'] ?? null,
+            'secondary_button_link' => $validated['secondary_button_link'] ?? null,
+            'data'                  => $dataPayload,
+            'sort_order'            => (int) ($validated['sort_order'] ?? $section->sort_order),
+            'is_active'             => $request->boolean('is_active', true),
+        ]);
+
+        return redirect()
+            ->route('cms.sections.index', $page->id)
+            ->with('success', "Section '{$section->name}' updated successfully.");
+    }
+
+    public function toggleStatus(CmsPage $page, CmsSection $section)
+    {
+        abort_unless($section->page_id === $page->id, 404);
+
+        $section->update(['is_active' => !$section->is_active]);
+
+        return response()->json([
+            'status'    => true,
+            'is_active' => $section->is_active,
+            'message'   => "Section '{$section->name}' is now " . ($section->is_active ? 'Visible' : 'Hidden') . '.',
+        ]);
+    }
+
+    public function reorder(Request $request, CmsPage $page)
+    {
+        $request->validate([
+            'order'   => ['required', 'array'],
+            'order.*' => ['integer'],
+        ]);
+
+        foreach ($request->input('order') as $index => $sectionId) {
+            CmsSection::where('page_id', $page->id)
+                ->where('id', $sectionId)
+                ->update(['sort_order' => $index + 1]);
+        }
+
+        \App\Services\CmsService::clearPageCache($page->slug);
+
+        return response()->json(['status' => true, 'message' => 'Section order saved.']);
+    }
+
+    public function destroy(Request $request, CmsPage $page, CmsSection $section)
+    {
+        abort_unless($section->page_id === $page->id, 404);
+
+        $name = $section->name;
+        $section->delete();
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'status'  => true,
+                'message' => "Section '{$name}' deleted successfully.",
+            ]);
+        }
+
+        return redirect()->route('cms.sections.index', $page->id)->with('success', "Section '{$name}' deleted.");
+    }
+
+    /**
+     * Build clean structured JSONB payload based on section_type + uploaded repeater images.
+     */
+    private function buildDynamicDataPayload(Request $request, string $type, array $existingData, string $filePrefix): array
+    {
+        $inputData = $request->input('data', []);
+        if (!is_array($inputData)) {
+            $inputData = [];
+        }
+
+        // Handle repeater arrays & nested file uploads gracefully
+        if ($type === 'academic_streams') {
+            $items = [];
+            foreach (($inputData['items'] ?? []) as $i => $item) {
+                if (empty($item['title'])) {
+                    continue;
+                }
+                $img = $item['existing_image'] ?? ($existingData['items'][$i]['image'] ?? null);
+                if ($request->hasFile("data_files.items.{$i}.image")) {
+                    $img = $this->uploadImage($request->file("data_files.items.{$i}.image"), $filePrefix . '_stream_' . $i);
+                }
+                $items[] = [
+                    'key'        => $item['key'] ?: Str::slug($item['title']),
+                    'title'      => $item['title'],
+                    'image'      => $img,
+                    'image_alt'  => $item['image_alt'] ?: $item['title'],
+                    'icon'       => $item['icon'] ?: 'fa-solid fa-feather-pointed',
+                    'icon_class' => $item['icon_class'] ?: 'stream-icon-creative',
+                    'pill_class' => $item['pill_class'] ?: 'stream-pill-creative',
+                ];
+            }
+            return ['items' => $items];
+        }
+
+        if ($type === 'about') {
+            $features = [];
+            foreach (($inputData['features'] ?? []) as $item) {
+                if (empty($item['title'])) {
+                    continue;
+                }
+                $features[] = [
+                    'title'      => $item['title'],
+                    'desc'       => $item['desc'] ?? '',
+                    'icon'       => $item['icon'] ?: 'fa-solid fa-comments',
+                    'icon_class' => $item['icon_class'] ?: 'icon-critique',
+                ];
+            }
+            return ['features' => $features];
+        }
+
+        if ($type === 'workshop_spotlight') {
+            $workshops = [];
+            foreach (($inputData['workshops'] ?? []) as $streamKey => $ws) {
+                if (empty($ws['title'])) {
+                    continue;
+                }
+                $img = $ws['existing_image'] ?? ($existingData['workshops'][$streamKey]['img'] ?? null);
+                if ($request->hasFile("data_files.workshops.{$streamKey}.img")) {
+                    $img = $this->uploadImage($request->file("data_files.workshops.{$streamKey}.img"), $filePrefix . '_ws_' . $streamKey);
+                }
+                $workshops[$streamKey] = [
+                    'tab_label'   => $ws['tab_label'] ?? ucfirst($streamKey),
+                    'badge'       => $ws['badge'] ?? '',
+                    'badgeClass'  => $ws['badgeClass'] ?? ('stream-pill-' . $streamKey),
+                    'trackTag'    => $ws['trackTag'] ?? '',
+                    'title'       => $ws['title'],
+                    'desc'        => $ws['desc'] ?? '',
+                    'img'         => $img,
+                    'schedule'    => $ws['schedule'] ?? '',
+                    'duration'    => $ws['duration'] ?? '',
+                    'seats'       => $ws['seats'] ?? '',
+                    'seatPercent' => $ws['seatPercent'] ?? '70%',
+                    'p1'          => $ws['p1'] ?? '',
+                    'p2'          => $ws['p2'] ?? '',
+                    'p3'          => $ws['p3'] ?? '',
+                    'p4'          => $ws['p4'] ?? '',
+                    'waMsg'       => $ws['waMsg'] ?? ("Hello ICRW, I would like to register for: " . $ws['title']),
+                ];
+            }
+            return ['workshops' => $workshops];
+        }
+
+        if ($type === 'faculty_showcase') {
+            $members = [];
+            foreach (($inputData['members'] ?? []) as $i => $m) {
+                if (empty($m['name'])) {
+                    continue;
+                }
+                $img = $m['existing_image'] ?? ($existingData['members'][$i]['image'] ?? null);
+                if ($request->hasFile("data_files.members.{$i}.image")) {
+                    $img = $this->uploadImage($request->file("data_files.members.{$i}.image"), $filePrefix . '_fac_' . $i);
+                }
+                $highlightsRaw = $m['highlights_text'] ?? '';
+                $highlights = array_values(array_filter(array_map('trim', explode(',', $highlightsRaw))));
+                $members[] = [
+                    'anchor'      => $m['anchor'] ?: Str::slug($m['name']),
+                    'name'        => $m['name'],
+                    'role'        => $m['role'] ?? '',
+                    'affiliation' => $m['affiliation'] ?? '',
+                    'image'       => $img,
+                    'image_alt'   => $m['image_alt'] ?: $m['name'],
+                    'quote'       => $m['quote'] ?? '',
+                    'highlights'  => $highlights,
+                ];
+            }
+            return ['members' => $members];
+        }
+
+        if ($type === 'faculty_profiles') {
+            $profiles = [];
+            foreach (($inputData['profiles'] ?? []) as $i => $p) {
+                if (empty($p['name'])) {
+                    continue;
+                }
+                $img = $p['existing_image'] ?? ($existingData['profiles'][$i]['image'] ?? null);
+                if ($request->hasFile("data_files.profiles.{$i}.image")) {
+                    $img = $this->uploadImage($request->file("data_files.profiles.{$i}.image"), $filePrefix . '_prof_' . $i);
+                }
+                $pubsRaw = $p['publications_text'] ?? '';
+                $publications = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $pubsRaw))));
+                $profiles[] = [
+                    'anchor'           => $p['anchor'] ?: Str::slug($p['name']),
+                    'name'             => $p['name'],
+                    'role'             => $p['role'] ?? '',
+                    'image'            => $img,
+                    'image_alt'        => $p['image_alt'] ?: $p['name'],
+                    'position_heading' => $p['position_heading'] ?? '',
+                    'affiliations'     => $p['affiliations'] ?? '',
+                    'bio'              => $p['bio'] ?? '',
+                    'list_heading'     => $p['list_heading'] ?? 'Published Works & Credentials:',
+                    'publications'     => $publications,
+                ];
+            }
+            return ['profiles' => $profiles];
+        }
+
+        if ($type === 'certification') {
+            $codesRaw = $inputData['sample_codes_text'] ?? '';
+            $sampleCodes = array_values(array_filter(array_map('trim', explode(',', $codesRaw))));
+            return [
+                'input_label'   => $inputData['input_label'] ?? 'Enter Certificate Verification ID:',
+                'placeholder'   => $inputData['placeholder'] ?? 'e.g. ICRW-2026-CW01',
+                'image_caption' => $inputData['image_caption'] ?? '',
+                'sample_codes'  => $sampleCodes,
+            ];
+        }
+
+        if ($type === 'portal_elibrary') {
+            $features = [];
+            foreach (($inputData['portal_features'] ?? []) as $f) {
+                if (empty($f['title'])) continue;
+                $features[] = [
+                    'title' => $f['title'],
+                    'desc'  => $f['desc'] ?? '',
+                    'icon'  => $f['icon'] ?: 'fa fa-check-circle text-success',
+                ];
+            }
+            $elibItems = [];
+            foreach (($inputData['elibrary_items'] ?? []) as $e) {
+                if (empty($e['title'])) continue;
+                $elibItems[] = [
+                    'title' => $e['title'],
+                    'type'  => $e['type'] ?? 'PDF Guide',
+                    'size'  => $e['size'] ?? '1.0 MB',
+                ];
+            }
+            return [
+                'portal_features'      => $features,
+                'elibrary_badge'       => $inputData['elibrary_badge'] ?? 'Open Scholarly Access',
+                'elibrary_title'       => $inputData['elibrary_title'] ?? 'ICRW Digital E-Library',
+                'elibrary_description' => $inputData['elibrary_description'] ?? '',
+                'elibrary_button'      => $inputData['elibrary_button'] ?? 'Download Complete Resource Bundle',
+                'elibrary_items'       => $elibItems,
+            ];
+        }
+
+        if ($type === 'hero') {
+            return [
+                'highlight_phrase' => $inputData['highlight_phrase'] ?? '',
+                'founder_name'     => $inputData['founder_name'] ?? '',
+                'founder_role'     => $inputData['founder_role'] ?? '',
+                'award_badge'      => $inputData['award_badge'] ?? '',
+                'award_title'      => $inputData['award_title'] ?? '',
+                'award_subtitle'   => $inputData['award_subtitle'] ?? '',
+            ];
+        }
+
+        // Custom content or simple section
+        if (!empty($inputData['custom_items']) && is_array($inputData['custom_items'])) {
+            $customItems = [];
+            foreach ($inputData['custom_items'] as $ci) {
+                if (empty($ci['title']) && empty($ci['body'])) continue;
+                $customItems[] = [
+                    'title' => $ci['title'] ?? '',
+                    'body'  => $ci['body'] ?? '',
+                    'icon'  => $ci['icon'] ?? 'fa-solid fa-star',
+                ];
+            }
+            return ['custom_items' => $customItems];
+        }
+
+        return $inputData;
+    }
+
+    private function uploadImage($file, string $prefix): string
+    {
+        $dir = public_path('uploads/cms');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $filename = Str::slug($prefix, '_') . '_' . time() . '_' . Str::random(4) . '.' . $file->getClientOriginalExtension();
+        $file->move($dir, $filename);
+
+        return 'uploads/cms/' . $filename;
+    }
+}

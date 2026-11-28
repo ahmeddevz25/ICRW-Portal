@@ -40,6 +40,87 @@
             </a>
         </li>
 
+        <!-- SECTION: CONTENT & SEO -->
+        @if(Auth::user()?->hasPermission('cms.view') || Auth::user()?->hasPermission('settings.view'))
+            <li class="saas-section-header">
+                <span class="saas-header-text">CONTENT &amp; SEO</span>
+                <span class="saas-header-line"></span>
+            </li>
+        @endif
+
+        {{-- CMS Pages & Sections --}}
+        @can_perm('cms.view')
+            <li class="menu-item saas-menu-item {{ request()->routeIs('cms.pages.*') || request()->routeIs('cms.sections.*') ? 'active' : '' }}" data-title="Pages & Sections">
+                <a href="{{ route('cms.pages.index') }}" class="menu-link" title="Pages & Sections">
+                    <span class="saas-icon-badge icon-badge-amber">
+                        <i class="bx bx-book-content"></i>
+                    </span>
+                    <span class="saas-link-text">Pages &amp; Sections</span>
+                    <span class="saas-active-pill"></span>
+                </a>
+            </li>
+        @endcan_perm
+
+        {{-- Global Site Settings & SEO --}}
+        @can_perm('settings.view')
+            <li class="menu-item saas-menu-item {{ request()->routeIs('cms.settings.*') ? 'active' : '' }}" data-title="Site Settings">
+                <a href="{{ route('cms.settings.index') }}" class="menu-link" title="Site Settings & Global SEO">
+                    <span class="saas-icon-badge icon-badge-cyan">
+                        <i class="bx bx-cog"></i>
+                    </span>
+                    <span class="saas-link-text">Site Settings</span>
+                    <span class="saas-active-pill"></span>
+                </a>
+            </li>
+        @endcan_perm
+
+        <!-- SECTION: WORKSHOPS & ENROLLMENT -->
+        @if(Auth::user()?->hasPermission('workshops.view') || Auth::user()?->hasPermission('curriculum.view') || Auth::user()?->hasPermission('registrations.view'))
+            <li class="saas-section-header">
+                <span class="saas-header-text">WORKSHOPS &amp; ENROLLMENT</span>
+                <span class="saas-header-line"></span>
+            </li>
+        @endif
+
+        {{-- Live Workshops (Upcoming on Zoom) --}}
+        @can_perm('workshops.view')
+            <li class="menu-item saas-menu-item {{ request()->routeIs('workshops.*') ? 'active' : '' }}" data-title="Workshops">
+                <a href="{{ route('workshops.index') }}" class="menu-link" title="Live Scheduled Masterclasses on Zoom">
+                    <span class="saas-icon-badge icon-badge-blue">
+                        <i class="bx bx-calendar-event"></i>
+                    </span>
+                    <span class="saas-link-text">Live Workshops (Zoom)</span>
+                    <span class="saas-active-pill"></span>
+                </a>
+            </li>
+        @endcan_perm
+
+        {{-- Curriculum Topics (Permanent Offerings) --}}
+        @can_perm('curriculum.view')
+            <li class="menu-item saas-menu-item {{ request()->routeIs('curriculum.*') ? 'active' : '' }}" data-title="Curriculum">
+                <a href="{{ route('curriculum.index') }}" class="menu-link" title="Permanent Curriculum Directory & Syllabuses">
+                    <span class="saas-icon-badge icon-badge-teal">
+                        <i class="bx bx-book-bookmark"></i>
+                    </span>
+                    <span class="saas-link-text">Curriculum Directory</span>
+                    <span class="saas-active-pill"></span>
+                </a>
+            </li>
+        @endcan_perm
+
+        {{-- Registrations Desk --}}
+        @can_perm('registrations.view')
+            <li class="menu-item saas-menu-item {{ request()->routeIs('registrations.*') ? 'active' : '' }}" data-title="Registrations">
+                <a href="{{ route('registrations.index') }}" class="menu-link" title="Student Registrations & Payment Approvals">
+                    <span class="saas-icon-badge icon-badge-purple">
+                        <i class="bx bx-receipt"></i>
+                    </span>
+                    <span class="saas-link-text">Registrations Desk</span>
+                    <span class="saas-active-pill"></span>
+                </a>
+            </li>
+        @endcan_perm
+
         <!-- SECTION: ACCESS CONTROL -->
         <li class="saas-section-header">
             <span class="saas-header-text">ACCESS CONTROL</span>

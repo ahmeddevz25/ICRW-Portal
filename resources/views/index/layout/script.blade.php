@@ -70,9 +70,10 @@
   }
 
   // =========================================================
-  // WORKSHOPS DIRECTORY DATA
+  // WORKSHOPS DIRECTORY DATA (DYNAMIC FROM DB WITH FALLBACK)
   // =========================================================
-  const allWorkshops = [
+  const dbWorkshops = @json($curriculumTopicsJson ?? []);
+  const allWorkshops = (Array.isArray(dbWorkshops) && dbWorkshops.length > 0) ? dbWorkshops : [
     {
       id: "WS-CW01",
       track: "creative",
@@ -297,7 +298,7 @@
             </span>
             <a href="${workshopDetailsBaseUrl}?id=${w.id}" 
                class="catalog-details-btn" 
-               title="View complete curriculum and details for ${w.title}">
+               title="View complete curriculum and syllabus for ${w.title}">
               <i class="fa-solid fa-arrow-up-right-from-square"></i> View Details
             </a>
           </div>
@@ -388,30 +389,95 @@
 
   window.handleAuthLogin = function(e) {
     if (e) e.preventDefault();
-    closeAuthModal();
-    showToast("Sign in successful! Connecting to ICRW Student Portal...");
-    setTimeout(function() {
-      openStudentPortal();
-    }, 500);
+    const email = document.getElementById("loginEmail").value;
+    const password = document.getElementById("loginPassword").value;
+    const remember = document.getElementById("rememberMe") ? document.getElementById("rememberMe").checked : false;
+    const btn = e.target.querySelector('button[type="submit"]');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Authenticating...';
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]') ? document.querySelector('meta[name="csrf-token"]').getAttribute('content') : '';
+
+    fetch("{{ route('student.login') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": csrfToken,
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({ email: email, password: password, remember: remember })
+    })
+    .then(async res => {
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Login failed.');
+      return data;
+    })
+    .then(res => {
+      showToast(res.message || "Login successful! Connecting to Student Portal...");
+      setTimeout(() => {
+        window.location.href = res.redirect || "{{ route('student.dashboard') }}";
+      }, 400);
+    })
+    .catch(err => {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      if (typeof Swal !== 'undefined') {
+        Swal.fire({ icon: 'error', title: 'Sign In Failed', text: err.message, confirmButtonColor: '#092145' });
+      } else {
+        alert(err.message);
+      }
+    });
   };
 
   window.handleAuthRegister = function(e) {
     if (e) e.preventDefault();
-    const nameEl = document.getElementById("regName");
-    const name = nameEl && nameEl.value ? nameEl.value : "Scholar";
-    closeAuthModal();
-    showToast("Registration successful for " + name + "! Welcome to ICRW.");
-    setTimeout(function() {
-      openStudentPortal();
-    }, 500);
+    const name = document.getElementById("regName").value;
+    const email = document.getElementById("regEmail").value;
+    const phone = document.getElementById("regPhone").value;
+    const city = document.getElementById("regCity") ? document.getElementById("regCity").value : '';
+    const password = document.getElementById("regPass").value;
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Creating Account...';
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]') ? document.querySelector('meta[name="csrf-token"]').getAttribute('content') : '';
+
+    fetch("{{ route('student.register') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": csrfToken,
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({ name: name, email: email, phone: phone, city: city, password: password })
+    })
+    .then(async res => {
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Registration failed.');
+      return data;
+    })
+    .then(res => {
+      showToast(res.message || "Account created! Welcome to ICRW.");
+      setTimeout(() => {
+        window.location.href = res.redirect || "{{ route('student.dashboard') }}";
+      }, 400);
+    })
+    .catch(err => {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      if (typeof Swal !== 'undefined') {
+        Swal.fire({ icon: 'error', title: 'Registration Issue', text: err.message, confirmButtonColor: '#092145' });
+      } else {
+        alert(err.message);
+      }
+    });
   };
 
   window.openStudentPortal = function() {
-    const modal = document.getElementById("portalModal");
-    if (modal) {
-      modal.style.display = "flex";
-      document.body.style.overflow = "hidden";
-    }
+    window.location.href = "{{ route('student.dashboard') }}";
   };
 
   window.closeStudentPortal = function() {
@@ -561,6 +627,31 @@
       }, 350);
     }
   });
+  // Global modal lifecycle handler: ensures zero stuck backdrops or scrolling freezes
+  document.addEventListener('hidden.bs.modal', function () {
+    if (document.querySelectorAll('.modal.show').length === 0) {
+      document.querySelectorAll('.modal-backdrop').forEach(function(b) { b.remove(); });
+      document.body.classList.remove('modal-open');
+      document.body.style.overflow = '';
+      document.body.style.paddingRight = '';
+    }
+  });
+
+  // Global helper to safely close any Bootstrap modal
+  window.closeBootstrapModal = function(modalId) {
+    var el = document.getElementById(modalId);
+    if (el) {
+      var modal = (typeof bootstrap !== 'undefined' && bootstrap.Modal) ? (bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el)) : null;
+      if (modal) {
+        modal.hide();
+      } else {
+        el.classList.remove('show');
+        el.style.display = 'none';
+        document.querySelectorAll('.modal-backdrop').forEach(function(b) { b.remove(); });
+        document.body.classList.remove('modal-open');
+      }
+    }
+  };
 </script>
 
 @stack('scripts')

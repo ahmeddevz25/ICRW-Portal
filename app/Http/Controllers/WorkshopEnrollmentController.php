@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Workshop;
+use App\Models\WorkshopRegistration;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
+use App\Mail\WorkshopRegistrationMail;
+use App\Helpers\ActivityLogger;
+use Illuminate\Support\Str;
+
+class WorkshopEnrollmentController extends Controller
+{
+    /**
+     * Get Workshop details and official payment accounts for Join Modal.
+     */
+    public function getWorkshopInfo($id)
+    {
+        $workshop = Workshop::with('category')
+            ->where('is_active', true)
+            ->where(function ($query) use ($id) {
+                if (is_numeric($id)) {
+                    $query->where('id', (int) $id)->orWhere('code', (string) $id);
+                } else {
+                    $query->where('code', $id)->orWhere('slug', $id);
+                }
+            })
+            ->firstOrFail();
+
+        $isEnrolled = false;
+        $existingReg = null;
+        if (auth()->check()) {
+            $existingReg = WorkshopRegistration::where('workshop_id', $workshop->id)
+                ->where(function ($query) {
+                    $query->where('user_id', auth()->id())
+                          ->orWhere('student_email', strtolower(auth()->user()->email));
+                })
+                ->first();
+            $isEnrolled = (bool) $existingReg;
+        }
+
+        return response()->json([
+            'id'             => $workshop->id,
+            'code'           => $workshop->code,
+            'title'          => $workshop->title,
+            'category'       => $workshop->category->name ?? 'Academic Stream',
+            'type'           => $workshop->workshop_type,
+            'duration'       => $workshop->duration,
+            'schedule_time'  => $workshop->schedule_time,
+            'fee'            => (float) $workshop->fee,
+            'fee_formatted'  => 'PKR ' . number_format($workshop->fee, 0),
+            'total_seats'    => $workshop->total_seats,
+            'enrolled_count' => $workshop->enrolled_count,
+            'available_seats'=> $workshop->available_seats,
+            'is_sold_out'    => $workshop->is_sold_out,
+            'venue'          => $workshop->venue_or_link,
+            'is_enrolled'    => $isEnrolled,
+            'registration_code' => $existingReg?->registration_code,
+            'payment_status' => $existingReg?->payment_status,
+            // Official Payment Settings
+            'payment' => [
+                'bank_name'         => cms_setting('payment_bank_name', 'Meezan Bank Limited'),
+                'account_title'     => cms_setting('payment_account_title', 'Institute of Creative & Research Writing'),
+                'account_number'    => cms_setting('payment_account_number', '01020304050607'),
+                'iban'              => cms_setting('payment_iban', 'PK64MEZN0001020304050607'),
+                'easypaisa_title'   => cms_setting('payment_easypaisa_title', 'ICRW Office'),
+                'easypaisa_number'  => cms_setting('payment_easypaisa_number', '0300-1234567'),
+                'jazzcash_title'    => cms_setting('payment_jazzcash_title', 'ICRW Office'),
+                'jazzcash_number'   => cms_setting('payment_jazzcash_number', '0301-1234567'),
+                'whatsapp_number'   => cms_setting('payment_whatsapp_number', '+92 300 1234567'),
+                'instructions'      => cms_setting('payment_instructions', 'Please transfer the masterclass fee and send screenshot via WhatsApp or email.'),
+            ]
+        ]);
+    }
+
+    /**
+     * Submit Student Join Registration.
+     */
+    public function register(Request $request)
+    {
+        $validated = $request->validate([
+            'workshop_id'    => ['required', 'exists:workshops,id'],
+            'student_name'   => ['required', 'string', 'max:255'],
+            'student_email'  => ['required', 'email', 'max:255'],
+            'student_phone'  => ['required', 'string', 'max:30'],
+            'student_city'   => ['nullable', 'string', 'max:100'],
+            'payment_method' => ['nullable', 'string', 'in:bank_transfer,easypaisa,jazzcash,cash,manual,pending'],
+            'transaction_id' => ['nullable', 'string', 'max:100'],
+            'payment_proof'  => ['nullable', 'file', 'mimes:jpeg,png,jpg,pdf', 'max:5120'], // 5MB max
+        ]);
+
+        $workshop = Workshop::with('category')->where('is_active', true)->findOrFail($validated['workshop_id']);
+
+        if ($workshop->is_sold_out) {
+            return response()->json([
+                'success' => false,
+                'message' => "We apologize, but all seats for '{$workshop->title}' are currently booked. Please contact admissions for upcoming cohort dates.",
+            ], 422);
+        }
+
+        // Guard: Prevent duplicate registration for already registered student
+        $existingRegistration = WorkshopRegistration::where('workshop_id', $workshop->id)
+            ->where(function ($query) use ($validated) {
+                if (auth()->check()) {
+                    $query->where('user_id', auth()->id());
+                }
+                $query->orWhere('student_email', strtolower($validated['student_email']));
+            })
+            ->first();
+
+        if ($existingRegistration) {
+            return response()->json([
+                'success'             => false,
+                'is_already_enrolled' => true,
+                'registration_code'   => $existingRegistration->registration_code,
+                'message'             => "Aap pehle hi is masterclass mein registered hain (ID: {$existingRegistration->registration_code}). Details aap ke Student Dashboard par available hain.",
+            ], 422);
+        }
+
+        // Handle Payment Proof File Upload
+        $proofPath = null;
+        if ($request->hasFile('payment_proof')) {
+            $file = $request->file('payment_proof');
+            $filename = 'proof_' . time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
+            $destinationPath = public_path('uploads/receipts');
+            if (!file_exists($destinationPath)) {
+                mkdir($destinationPath, 0755, true);
+            }
+            $file->move($destinationPath, $filename);
+            $proofPath = 'uploads/receipts/' . $filename;
+        }
+
+        // Resolve or Link Student User ID if available
+        $studentUserId = auth()->id() ?? User::where('email', strtolower($validated['student_email']))->value('id');
+
+        // Create Registration Record
+        $registration = WorkshopRegistration::create([
+            'user_id'           => $studentUserId,
+            'workshop_id'       => $workshop->id,
+            'student_name'      => $validated['student_name'],
+            'student_email'     => $validated['student_email'],
+            'student_phone'     => $validated['student_phone'],
+            'student_city'      => $validated['student_city'] ?? null,
+            'payment_method'    => $validated['payment_method'] ?? 'bank_transfer',
+            'payment_amount'    => $workshop->fee,
+            'transaction_id'    => $validated['transaction_id'] ?? null,
+            'payment_proof'     => $proofPath,
+            'payment_status'    => 'pending',
+            'enrollment_status' => 'registered',
+        ]);
+
+        // Send Automated Welcome & Payment Details Email
+        try {
+            Mail::to($registration->student_email)->send(new WorkshopRegistrationMail($registration));
+            $registration->update(['welcome_email_at' => now()]);
+        } catch (\Throwable $e) {
+            \Log::warning("Failed to dispatch registration email to {$registration->student_email}: " . $e->getMessage());
+        }
+
+        ActivityLogger::log('Enrollment', 'CREATE', "Student {$registration->student_name} registered for {$workshop->title} ({$registration->registration_code})");
+
+        return response()->json([
+            'success'           => true,
+            'registration_code' => $registration->registration_code,
+            'message'           => "Registration submitted successfully! An official email with bank & payment instructions has been sent to {$registration->student_email}.",
+            'data'              => [
+                'registration_code' => $registration->registration_code,
+                'workshop_title'    => $workshop->title,
+                'fee'               => $workshop->fee,
+                'whatsapp'          => cms_setting('payment_whatsapp_number', '+92 300 1234567'),
+            ]
+        ]);
+    }
+}

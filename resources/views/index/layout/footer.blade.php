@@ -1,3 +1,19 @@
+@php
+    $siteLogo = cms_image(cms_setting('site_logo'), 'index/welcome/logo.png');
+    $brandL1 = cms_setting('brand_line_1', 'Institute of Creative');
+    $brandL2 = cms_setting('brand_line_2', 'and Research Writing');
+    $brandMotto = cms_setting('brand_motto', 'Where Ideas become Words');
+    $footerAbout = cms_setting('footer_about', 'An online educational platform dedicated to nurturing creativity, strengthening research skills, and connecting minds across borders. Online | Live & Interactive | Certification Provided.');
+    $footerCopyright = cms_setting('footer_copyright', 'Institute of Creative and Research Writing (ICRW). All Rights Reserved.');
+    $contactEmail = cms_setting('contact_email', 'icrwofficial@gmail.com');
+    $contactPhone = cms_setting('contact_phone', '+92 (300) 123-4279');
+    $whatsappDigits = cms_setting('whatsapp_number', '923001234279');
+    $websiteUrl = cms_setting('website_url', 'https://www.icrw.net');
+    $websiteDisplay = cms_setting('website_display', 'www.icrw.net');
+    $socialFb = cms_setting('social_facebook', 'https://www.facebook.com/profile.php?id=61594750606831&sk=directory_intro');
+    $socialIg = cms_setting('social_instagram', 'https://www.instagram.com/icrwofficial?igsh=ZDN1bTU2cGl4bzB6');
+    $socialLi = cms_setting('social_linkedin', 'https://www.linkedin.com/company/institute-of-creative-and-research-writing/');
+@endphp
 <!-- =======================================================
      SITE FOOTER (UNIFIED LUXURY ACADEMIC FOOTER)
      ======================================================= -->
@@ -13,23 +29,22 @@
         <div class="footer-column col-xl-4 col-lg-5 col-md-12 col-sm-12 stagger-child stagger-delay-1">
           <div class="footer-widget about-widget">
             <a href="{{ route('home') }}" class="footer-brand-wrap text-decoration-none">
-              <img src="{{ asset('index/welcome/logo.png') }}" alt="ICRW Seal" class="footer-brand-logo">
+              <img src="{{ $siteLogo }}" alt="ICRW Seal" class="footer-brand-logo" loading="lazy">
               <div class="footer-brand-text">
-                <span class="footer-brand-l1">Institute of Creative</span>
-                <span class="footer-brand-l2">and Research Writing</span>
-                <span class="footer-brand-motto">Where Ideas become Words</span>
+                <span class="footer-brand-l1">{{ $brandL1 }}</span>
+                <span class="footer-brand-l2">{{ $brandL2 }}</span>
+                <span class="footer-brand-motto">{{ $brandMotto }}</span>
               </div>
             </a>
             <p class="footer-about-desc">
-              An online educational platform dedicated to nurturing creativity, strengthening research skills, and
-              connecting minds across borders. Online | Live &amp; Interactive | Certification Provided.
+              {{ $footerAbout }}
             </p>
             <!-- Social Icons -->
             <ul class="footer-social-links">
-              <li><a href="https://www.facebook.com/profile.php?id=61594750606831&sk=directory_intro" target="_blank" title="Facebook"><i class="fa-brands fa-facebook-f"></i></a></li>
-              <li><a href="https://www.instagram.com/icrwofficial?igsh=ZDN1bTU2cGl4bzB6" target="_blank" title="Instagram"><i class="fa-brands fa-instagram"></i></a></li>
-              <li><a href="https://www.linkedin.com/company/institute-of-creative-and-research-writing/" target="_blank" title="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a></li>
-              <li><a href="https://wa.me/923001234279" target="_blank" title="WhatsApp Admissions"><i class="fa-brands fa-whatsapp"></i></a></li>
+              @if($socialFb)<li><a href="{{ $socialFb }}" target="_blank" rel="noopener" title="Facebook" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a></li>@endif
+              @if($socialIg)<li><a href="{{ $socialIg }}" target="_blank" rel="noopener" title="Instagram" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a></li>@endif
+              @if($socialLi)<li><a href="{{ $socialLi }}" target="_blank" rel="noopener" title="LinkedIn" aria-label="LinkedIn"><i class="fa-brands fa-linkedin-in"></i></a></li>@endif
+              @if($whatsappDigits)<li><a href="https://wa.me/{{ $whatsappDigits }}" target="_blank" rel="noopener" title="WhatsApp Admissions" aria-label="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a></li>@endif
             </ul>
           </div>
         </div>
@@ -39,11 +54,19 @@
           <div class="footer-widget">
             <h4 class="footer-widget-heading">Institutional</h4>
             <ul class="footer-links-list">
-              <li><a href="{{ route('home') }}/">Home</a></li>
-              <li><a href="{{ request()->routeIs('home') ? '#about' : route('home').'/#about' }}">About ICRW</a></li>
-              <li><a href="{{ route('faculty') }}">Faculty &amp; Leadership</a></li>
+              @if(cms_page_active('home'))
+                <li><a href="{{ route('home') }}/">Home</a></li>
+              @endif
+              @if(cms_page_active('home') && cms_section_active('home', 'about_institute'))
+                <li><a href="{{ request()->routeIs('home') ? '#about' : route('home').'/#about' }}">About ICRW</a></li>
+              @endif
+              @if(cms_page_active('faculty'))
+                <li><a href="{{ route('faculty') }}">Faculty &amp; Leadership</a></li>
+              @endif
               <li><a href="javascript:void(0)" onclick="openFullCatalogModal()">All Upcoming Workshops</a></li>
-              <li><a href="{{ request()->routeIs('home') ? '#certification' : route('home').'/#certification' }}">Verify Certificate</a></li>
+              @if(cms_page_active('home') && cms_section_active('home', 'certification'))
+                <li><a href="{{ request()->routeIs('home') ? '#certification' : route('home').'/#certification' }}">Verify Certificate</a></li>
+              @endif
               <li><a href="{{ request()->routeIs('home') ? '#home' : route('home').'/#home' }}" class="text-gold">Back to Top ↑</a></li>
             </ul>
           </div>
@@ -71,15 +94,15 @@
             <ul class="footer-contact-details">
               <li>
                 <i class="fa fa-envelope text-warning"></i>
-                <a href="mailto:icrwofficial@gmail.com">icrwofficial@gmail.com</a>
+                <a href="mailto:{{ $contactEmail }}">{{ $contactEmail }}</a>
               </li>
               <li>
                 <i class="fa-brands fa-whatsapp text-success"></i>
-                <a href="https://wa.me/923001234279" target="_blank">+92 (300) 123-4279</a>
+                <a href="https://wa.me/{{ $whatsappDigits }}" target="_blank" rel="noopener">{{ $contactPhone }}</a>
               </li>
               <li>
                 <i class="fa-solid fa-globe text-info"></i>
-                <a href="https://www.icrw.net" target="_blank">www.icrw.net</a>
+                <a href="{{ $websiteUrl }}" target="_blank" rel="noopener">{{ $websiteDisplay }}</a>
               </li>
             </ul>
 
@@ -95,8 +118,8 @@
     <div class="auto-container">
       <div class="footer-bottom-inner">
         <div class="copyright-info">
-          © {{ date('Y') }} Institute of Creative and Research Writing (ICRW). All Rights Reserved. 
-          <span class="tagline-highlight">Where Ideas Become Words.</span>
+          © {{ date('Y') }} {{ $footerCopyright }}
+          <span class="tagline-highlight">{{ $brandMotto }}.</span>
         </div>
         <div class="footer-legal-links">
           <a href="javascript:void(0)" onclick="openDisclaimerModal()">Guest Speakers Disclaimer</a>
@@ -109,4 +132,3 @@
     </div>
   </div>
 </footer>
-

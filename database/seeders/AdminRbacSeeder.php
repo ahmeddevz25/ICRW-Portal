@@ -42,6 +42,33 @@ class AdminRbacSeeder extends Seeder
                 ['name' => 'Clear Cache', 'slug' => 'system.cache_clear', 'desc' => 'Can trigger route, view, and config cache clear'],
                 ['name' => 'System Settings', 'slug' => 'system.settings', 'desc' => 'Can manage portal application settings'],
             ],
+            'Content Management (CMS)' => [
+                ['name' => 'View CMS Pages & Sections', 'slug' => 'cms.view', 'desc' => 'Can view website pages, sections, and SEO configuration'],
+                ['name' => 'Create CMS Pages & Sections', 'slug' => 'cms.create', 'desc' => 'Can create new dynamic pages and page sections'],
+                ['name' => 'Edit CMS Pages & Sections', 'slug' => 'cms.edit', 'desc' => 'Can edit content, images, alt tags, and SEO metadata'],
+                ['name' => 'Delete CMS Pages & Sections', 'slug' => 'cms.delete', 'desc' => 'Can delete custom CMS pages and sections'],
+            ],
+            'Site Settings & Global SEO' => [
+                ['name' => 'View Site Settings', 'slug' => 'settings.view', 'desc' => 'Can view global branding, contact, and SEO settings'],
+                ['name' => 'Edit Site Settings', 'slug' => 'settings.edit', 'desc' => 'Can update logo, social links, contact info, and global SEO tags'],
+            ],
+            'Curriculum & Academic Topics' => [
+                ['name' => 'View Curriculum Topics', 'slug' => 'curriculum.view', 'desc' => 'Can view curriculum offerings and syllabus topics'],
+                ['name' => 'Create Curriculum Topics', 'slug' => 'curriculum.create', 'desc' => 'Can add new syllabus topics to academic streams'],
+                ['name' => 'Edit Curriculum Topics', 'slug' => 'curriculum.edit', 'desc' => 'Can edit topic modules, outcomes, and syllabuses'],
+                ['name' => 'Delete Curriculum Topics', 'slug' => 'curriculum.delete', 'desc' => 'Can archive or delete curriculum topics'],
+            ],
+            'Workshops Management' => [
+                ['name' => 'View Workshops', 'slug' => 'workshops.view', 'desc' => 'Can view workshops list and catalog'],
+                ['name' => 'Create Workshops', 'slug' => 'workshops.create', 'desc' => 'Can create and schedule new masterclasses'],
+                ['name' => 'Edit Workshops', 'slug' => 'workshops.edit', 'desc' => 'Can edit workshop syllabus, seats, timings and fees'],
+                ['name' => 'Delete Workshops', 'slug' => 'workshops.delete', 'desc' => 'Can delete or archive workshops'],
+            ],
+            'Workshop Registrations & Payments' => [
+                ['name' => 'View Registrations', 'slug' => 'registrations.view', 'desc' => 'Can inspect student enrollments and payment statuses'],
+                ['name' => 'Verify Payments', 'slug' => 'registrations.verify', 'desc' => 'Can approve or reject student fee payment slips'],
+                ['name' => 'Export Registrations', 'slug' => 'registrations.export', 'desc' => 'Can export attendee roster to CSV/Excel'],
+            ],
         ];
 
         $allPermissionIds = [];
@@ -82,9 +109,26 @@ class AdminRbacSeeder extends Seeder
             ]
         );
         // Academic admin permissions
-        $academicPermSlugs = ['users.view', 'users.create', 'users.edit', 'roles.view', 'logs.view', 'system.cache_clear'];
+        $academicPermSlugs = [
+            'users.view', 'users.create', 'users.edit',
+            'roles.view', 'logs.view', 'system.cache_clear',
+            'cms.view', 'cms.create', 'cms.edit', 'settings.view',
+            'curriculum.view', 'curriculum.create', 'curriculum.edit',
+            'workshops.view', 'workshops.create', 'workshops.edit',
+            'registrations.view', 'registrations.verify',
+        ];
         $academicPermIds = Permission::whereIn('slug', $academicPermSlugs)->pluck('id')->toArray();
         $academicAdminRole->permissions()->sync($academicPermIds);
+
+        $studentRole = Role::updateOrCreate(
+            ['slug' => 'student'],
+            [
+                'name'        => 'Student',
+                'description' => 'Enrolled student with access to Student Virtual Campus & Dashboard',
+                'is_system'   => true,
+                'priority'    => 5,
+            ]
+        );
 
         $auditorRole = Role::updateOrCreate(
             ['slug' => 'auditor'],
@@ -99,7 +143,7 @@ class AdminRbacSeeder extends Seeder
         $auditorPermIds = Permission::whereIn('slug', $auditorPermSlugs)->pluck('id')->toArray();
         $auditorRole->permissions()->sync($auditorPermIds);
 
-        // 3. Create Default Super Admin Account
+        // 3. Create Default Super Admin & Distinguished Faculty Accounts
         $admin = User::updateOrCreate(
             ['email' => 'admin@icrw.net'],
             [
@@ -110,6 +154,34 @@ class AdminRbacSeeder extends Seeder
             ]
         );
         $admin->roles()->sync([$superAdminRole->id]);
+
+        $faculty1 = User::updateOrCreate(
+            ['email' => 'syrrina@icrw.net'],
+            [
+                'name'              => 'Dr. Syrrina Ahsan Ali Haque',
+                'password'          => Hash::make('Faculty@12345'),
+                'phone'             => '+92 300 1234279',
+                'city'              => 'Lahore',
+                'avatar'            => 'index/assets/faculty_syrrina.jpg',
+                'is_active'         => true,
+                'email_verified_at' => now(),
+            ]
+        );
+        $faculty1->roles()->sync([$academicAdminRole->id]);
+
+        $faculty2 = User::updateOrCreate(
+            ['email' => 'amber@icrw.net'],
+            [
+                'name'              => 'Ms. Amber Arif',
+                'password'          => Hash::make('Faculty@12345'),
+                'phone'             => '+1 647 1234567',
+                'city'              => 'Toronto',
+                'avatar'            => 'index/assets/faculty_amber.jpg',
+                'is_active'         => true,
+                'email_verified_at' => now(),
+            ]
+        );
+        $faculty2->roles()->sync([$academicAdminRole->id]);
 
         // 4. Initial Audit Log
         ActivityLogger::log(

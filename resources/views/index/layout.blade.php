@@ -17,6 +17,11 @@
 
     @include('index.layout.modals')
 
+    {{-- Global Student Workshop Join Modal --}}
+    @include('index.partials.join-modal')
+
+    @stack('modals')
+
     @include('index.layout.script')
 
 </body>
