@@ -81,6 +81,41 @@
 <!-- Font Awesome 6.5.1 CDN -->
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
+<!-- Toastr Notifications CSS -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
+<style>
+    /* ICRW Custom Toastr Styling */
+    #toast-container {
+        z-index: 9999999 !important;
+        font-family: 'Plus Jakarta Sans', var(--font-sans, sans-serif);
+    }
+    #toast-container > div {
+        border-radius: 12px !important;
+        box-shadow: 0 10px 25px rgba(9, 33, 69, 0.2) !important;
+        opacity: 0.98 !important;
+        padding: 16px 18px 16px 50px !important;
+        font-size: 13.5px !important;
+        line-height: 1.5 !important;
+    }
+    #toast-container > .toast-success {
+        background-color: #059669 !important;
+    }
+    #toast-container > .toast-error {
+        background-color: #dc2626 !important;
+    }
+    #toast-container > .toast-warning {
+        background-color: #d97706 !important;
+    }
+    #toast-container > .toast-info {
+        background-color: #092145 !important;
+    }
+    .toast-title {
+        font-weight: 700 !important;
+        font-size: 14px !important;
+        margin-bottom: 4px !important;
+    }
+</style>
+
 <!-- Google Fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

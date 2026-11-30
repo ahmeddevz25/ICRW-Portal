@@ -3,8 +3,30 @@
      ======================================================= -->
 <script src="{{ asset('index/js/jquery.js') }}"></script>
 <script src="{{ asset('index/js/bootstrap.min.js') }}"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
 
 <script>
+  // Global Toastr Configuration
+  if (typeof toastr !== 'undefined') {
+    toastr.options = {
+      closeButton: true,
+      debug: false,
+      newestOnTop: true,
+      progressBar: true,
+      positionClass: "toast-top-right",
+      preventDuplicates: false,
+      onclick: null,
+      showDuration: "300",
+      hideDuration: "800",
+      timeOut: "5000",
+      extendedTimeOut: "2000",
+      showEasing: "swing",
+      hideEasing: "linear",
+      showMethod: "fadeIn",
+      hideMethod: "fadeOut"
+    };
+  }
+
   // Mobile Drawer Controller
   function openMobileMenu() {
     var menu = document.getElementById("customMobileMenu");
@@ -58,16 +80,22 @@
     });
   }
 
-  // Toast Notification
-  function showToast(msg) {
-    const t = document.getElementById("toastBox");
-    if (!t) return;
-    t.textContent = msg;
-    t.style.display = "block";
-    setTimeout(() => {
-      t.style.display = "none";
-    }, 3200);
-  }
+  // Toast Notification Controller
+  window.showToast = function(msg, type = 'info', title = null) {
+    if (typeof toastr !== 'undefined') {
+      const validTypes = ['success', 'error', 'info', 'warning'];
+      const toastType = validTypes.includes(type) ? type : 'info';
+      toastr[toastType](msg, title);
+    } else {
+      const t = document.getElementById("toastBox");
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => {
+        t.style.display = "none";
+      }, 3500);
+    }
+  };
 
   // =========================================================
   // WORKSHOPS DIRECTORY DATA (DYNAMIC FROM DB WITH FALLBACK)
@@ -414,19 +442,15 @@
       return data;
     })
     .then(res => {
-      showToast(res.message || "Login successful! Connecting to Student Portal...");
+      showToast(res.message || "Login successful! Connecting to Student Portal...", "success", "Welcome Back");
       setTimeout(() => {
         window.location.href = res.redirect || "{{ route('student.dashboard') }}";
-      }, 400);
+      }, 600);
     })
     .catch(err => {
       btn.disabled = false;
       btn.innerHTML = origHtml;
-      if (typeof Swal !== 'undefined') {
-        Swal.fire({ icon: 'error', title: 'Sign In Failed', text: err.message, confirmButtonColor: '#092145' });
-      } else {
-        alert(err.message);
-      }
+      showToast(err.message || 'Invalid email or password.', 'error', 'Sign In Failed');
     });
   };
 
@@ -460,19 +484,15 @@
       return data;
     })
     .then(res => {
-      showToast(res.message || "Account created! Welcome to ICRW.");
+      showToast(res.message || "Account created! Welcome to ICRW.", "success", "Registration Successful");
       setTimeout(() => {
         window.location.href = res.redirect || "{{ route('student.dashboard') }}";
-      }, 400);
+      }, 600);
     })
     .catch(err => {
       btn.disabled = false;
       btn.innerHTML = origHtml;
-      if (typeof Swal !== 'undefined') {
-        Swal.fire({ icon: 'error', title: 'Registration Issue', text: err.message, confirmButtonColor: '#092145' });
-      } else {
-        alert(err.message);
-      }
+      showToast(err.message || 'Registration failed. Please check inputs.', 'error', 'Registration Error');
     });
   };
 

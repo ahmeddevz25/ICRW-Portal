@@ -12,13 +12,15 @@ class WorkshopRegistrationMail extends Mailable
     use Queueable, SerializesModels;
 
     public WorkshopRegistration $registration;
+    public ?string $plainPassword;
 
     /**
      * Create a new message instance.
      */
-    public function __construct(WorkshopRegistration $registration)
+    public function __construct(WorkshopRegistration $registration, ?string $plainPassword = null)
     {
         $this->registration = $registration->load('workshop.category');
+        $this->plainPassword = $plainPassword;
     }
 
     /**
@@ -32,8 +34,9 @@ class WorkshopRegistrationMail extends Mailable
         return $this->subject("Registration Received & Fee Payment Details: {$workshopTitle} — {$siteName}")
                     ->view('emails.workshop-registration')
                     ->with([
-                        'registration' => $this->registration,
-                        'workshop'     => $this->registration->workshop,
+                        'registration'  => $this->registration,
+                        'workshop'      => $this->registration->workshop,
+                        'plainPassword' => $this->plainPassword,
                     ]);
     }
 }

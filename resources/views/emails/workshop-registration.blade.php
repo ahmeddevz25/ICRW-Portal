@@ -99,6 +99,35 @@
                     </tr>
                 </table>
 
+                @if(!empty($plainPassword))
+                {{-- Auto-Created Student Virtual Campus Credentials --}}
+                <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 12px; padding: 20px; margin: 20px 0;">
+                    <div style="font-size: 14px; font-weight: 800; color: #166534; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+                        🎓 Student Virtual Campus Credentials
+                    </div>
+                    <p style="font-size: 13px; color: #166534; margin: 0 0 12px; line-height: 1.5;">
+                        An official ICRW Student account has been created for your email. You can use these credentials to access your Student Dashboard, Live Zoom Classes, and Certificates:
+                    </p>
+                    <table width="100%" cellpadding="0" cellspacing="0" style="font-size: 13px; line-height: 1.8;">
+                        <tr>
+                            <td style="width: 140px; color: #475569; font-weight: 600;">Student Portal:</td>
+                            <td style="color: #092145; font-weight: 700;"><a href="{{ url('/') }}" style="color: #092145; text-decoration: underline;">{{ url('/') }}</a></td>
+                        </tr>
+                        <tr>
+                            <td style="color: #475569; font-weight: 600;">Registered Email:</td>
+                            <td style="color: #0f172a; font-weight: 700;"><span class="code-box">{{ $registration->student_email }}</span></td>
+                        </tr>
+                        <tr>
+                            <td style="color: #475569; font-weight: 600;">Initial Password:</td>
+                            <td style="color: #0f172a; font-weight: 700;"><span class="code-box" style="color: #047857; background: #ffffff;">{{ $plainPassword }}</span></td>
+                        </tr>
+                    </table>
+                    <div style="margin-top: 10px; font-size: 11.5px; color: #64748b;">
+                        <em>Note: You can change your password anytime after logging into your Student Profile.</em>
+                    </div>
+                </div>
+                @endif
+
                 {{-- Workshop Summary --}}
                 <div class="ws-card">
                     <span class="ws-stream">{{ $workshop->category->name ?? 'Academic Stream' }} &bull; {{ $workshop->workshop_type ?? 'Live Interactive' }}</span>

@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Workshop;
 use App\Models\WorkshopRegistration;
 use App\Models\User;
+use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use App\Mail\WorkshopRegistrationMail;
 use App\Helpers\ActivityLogger;
 use Illuminate\Support\Str;
@@ -132,8 +135,96 @@ class WorkshopEnrollmentController extends Controller
             $proofPath = 'uploads/receipts/' . $filename;
         }
 
-        // Resolve or Link Student User ID if available
-        $studentUserId = auth()->id() ?? User::where('email', strtolower($validated['student_email']))->value('id');
+        // Resolve or Link/Create Student User Account
+        $studentEmail = strtolower(trim($validated['student_email']));
+        $plainPassword = null;
+        $isNewUser = false;
+        $user = null;
+
+        if (auth()->check()) {
+            $user = auth()->user();
+            $studentUserId = $user->id;
+
+            // Ensure student role is attached
+            $studentRole = Role::firstOrCreate(
+                ['slug' => 'student'],
+                [
+                    'name'        => 'Student',
+                    'description' => 'Enrolled student with access to Student Virtual Campus & Dashboard',
+                    'is_system'   => true,
+                    'priority'    => 5,
+                ]
+            );
+            $user->roles()->syncWithoutDetaching([$studentRole->id]);
+
+            // Fill missing phone/city if provided
+            if (empty($user->phone) && !empty($validated['student_phone'])) {
+                $user->phone = trim($validated['student_phone']);
+            }
+            if (empty($user->city) && !empty($validated['student_city'])) {
+                $user->city = trim($validated['student_city']);
+            }
+            $user->save();
+        } else {
+            // Check if user already exists with this email
+            $user = User::where('email', $studentEmail)->first();
+
+            if (!$user) {
+                // Auto-create new student user account in users table
+                $plainPassword = 'ICRW@' . rand(1000, 9999);
+                $user = User::create([
+                    'name'          => trim($validated['student_name']),
+                    'email'         => $studentEmail,
+                    'phone'         => trim($validated['student_phone']),
+                    'city'          => !empty($validated['student_city']) ? trim($validated['student_city']) : null,
+                    'password'      => Hash::make($plainPassword),
+                    'is_active'     => true,
+                    'last_login_at' => now(),
+                    'last_login_ip' => $request->ip(),
+                ]);
+                $isNewUser = true;
+
+                // Attach student role
+                $studentRole = Role::firstOrCreate(
+                    ['slug' => 'student'],
+                    [
+                        'name'        => 'Student',
+                        'description' => 'Enrolled student with access to Student Virtual Campus & Dashboard',
+                        'is_system'   => true,
+                        'priority'    => 5,
+                    ]
+                );
+                $user->roles()->syncWithoutDetaching([$studentRole->id]);
+
+                ActivityLogger::log('StudentAuth', 'AUTO_REGISTER', "Student account automatically created upon workshop registration: {$user->email}", null, null, $user->id);
+
+                // Auto-login newly registered student
+                Auth::login($user);
+                $request->session()->regenerate();
+            } else {
+                // Existing user: ensure student role
+                $studentRole = Role::firstOrCreate(
+                    ['slug' => 'student'],
+                    [
+                        'name'        => 'Student',
+                        'description' => 'Enrolled student with access to Student Virtual Campus & Dashboard',
+                        'is_system'   => true,
+                        'priority'    => 5,
+                    ]
+                );
+                $user->roles()->syncWithoutDetaching([$studentRole->id]);
+
+                if (empty($user->phone) && !empty($validated['student_phone'])) {
+                    $user->phone = trim($validated['student_phone']);
+                }
+                if (empty($user->city) && !empty($validated['student_city'])) {
+                    $user->city = trim($validated['student_city']);
+                }
+                $user->save();
+            }
+
+            $studentUserId = $user->id;
+        }
 
         // Create Registration Record
         $registration = WorkshopRegistration::create([
@@ -153,7 +244,7 @@ class WorkshopEnrollmentController extends Controller
 
         // Send Automated Welcome & Payment Details Email
         try {
-            Mail::to($registration->student_email)->send(new WorkshopRegistrationMail($registration));
+            Mail::to($registration->student_email)->send(new WorkshopRegistrationMail($registration, $plainPassword));
             $registration->update(['welcome_email_at' => now()]);
         } catch (\Throwable $e) {
             \Log::warning("Failed to dispatch registration email to {$registration->student_email}: " . $e->getMessage());
@@ -165,11 +256,18 @@ class WorkshopEnrollmentController extends Controller
             'success'           => true,
             'registration_code' => $registration->registration_code,
             'message'           => "Registration submitted successfully! An official email with bank & payment instructions has been sent to {$registration->student_email}.",
+            'is_new_account'    => $isNewUser,
+            'user'              => [
+                'id'    => $user->id,
+                'name'  => $user->name,
+                'email' => $user->email,
+            ],
             'data'              => [
                 'registration_code' => $registration->registration_code,
                 'workshop_title'    => $workshop->title,
                 'fee'               => $workshop->fee,
                 'whatsapp'          => cms_setting('payment_whatsapp_number', '+92 300 1234567'),
+                'account_created'   => $isNewUser,
             ]
         ]);
     }

@@ -118,30 +118,14 @@ window.openStudentJoinModal = function(workshopIdOrCode) {
         .then(ws => {
             // Guard: If student is already enrolled, do not open registration modal
             if (ws.is_enrolled) {
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        icon: 'info',
-                        title: 'Already Enrolled!',
-                        html: `
-                            <div class="text-start">
-                                <p class="mb-2">Aap pehle hi is masterclass <strong>(${ws.title})</strong> mein successfully register ho chukay hain.</p>
-                                <p class="mb-2">Registration ID: <strong class="text-primary font-monospace">${ws.registration_code || ''}</strong></p>
-                                <p class="small text-muted mb-0">Live Zoom access credentials aur schedule dekhne ke liye Student Dashboard visit karein.</p>
-                            </div>
-                        `,
-                        showCancelButton: true,
-                        confirmButtonText: '<i class="fa-solid fa-gauge-high me-1"></i> Go to Dashboard',
-                        cancelButtonText: 'Close',
-                        confirmButtonColor: '#092145'
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            window.location.href = "{{ route('student.dashboard') }}";
-                        }
-                    });
-                } else {
-                    alert('You are already enrolled in this workshop.');
+                showToast(
+                    'Aap pehle hi is masterclass (' + ws.title + ') mein registered hain (ID: ' + (ws.registration_code || '') + '). Connecting to dashboard...',
+                    'info',
+                    'Already Enrolled'
+                );
+                setTimeout(() => {
                     window.location.href = "{{ route('student.dashboard') }}";
-                }
+                }, 1200);
                 return;
             }
 
@@ -167,11 +151,7 @@ window.openStudentJoinModal = function(workshopIdOrCode) {
         })
         .catch(err => {
             console.error('Failed to open join modal:', err);
-            if (typeof Swal !== 'undefined') {
-                Swal.fire('Error', 'Unable to load masterclass details. Please try again.', 'error');
-            } else {
-                alert('Unable to load masterclass details.');
-            }
+            showToast('Unable to load masterclass details. Please try again.', 'error', 'Network Error');
         });
 };
 
@@ -209,32 +189,25 @@ document.addEventListener('DOMContentLoaded', function() {
             if (modal) modal.hide();
             form.reset();
 
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Registration Received!',
-                    html: `
-                        <div class="text-start">
-                            <p class="mb-2">Thank you! Your registration code is: <strong class="text-primary font-monospace">${res.registration_code}</strong></p>
-                            <p class="small text-muted mb-3">${res.message}</p>
-                            <div class="p-3 bg-light rounded small border">
-                                <strong>Next Step:</strong> Official fee payment accounts (Meezan Bank, IBAN, Easypaisa/JazzCash) have been emailed to your address. Transfer the fee and share the slip via WhatsApp: <strong>${res.data?.whatsapp || ''}</strong> or reply to the email.
-                            </div>
-                        </div>
-                    `,
-                    confirmButtonText: 'Great, Understood',
-                    confirmButtonColor: '#092145'
-                });
+            if (res.is_new_account) {
+                showToast(
+                    'Student account created & signed in! Credentials & fee slip sent to ' + (res.user?.email || ''),
+                    'success',
+                    'Registration Received'
+                );
+                setTimeout(() => {
+                    window.location.href = "{{ route('student.dashboard') }}";
+                }, 1500);
             } else {
-                alert(res.message);
+                showToast(
+                    res.message || 'Registration submitted successfully! Official fee details have been emailed.',
+                    'success',
+                    'Registration Received'
+                );
             }
         })
         .catch(err => {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire('Registration Issue', err.message || 'Please check your inputs and try again.', 'error');
-            } else {
-                alert(err.message);
-            }
+            showToast(err.message || 'Please check your inputs and try again.', 'error', 'Registration Issue');
         })
         .finally(() => {
             btn.disabled = false;

@@ -286,8 +286,8 @@
                                             <i class="bx bx-bolt-circle me-1 text-warning"></i> Meeting Helpers
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0" style="font-size: 12.5px; border-radius: 10px;">
-                                            <li><a class="dropdown-item generate-link-option d-flex align-items-center gap-2 py-2" href="javascript:void(0)" data-type="1" data-platform="zoom"><i class="bx bx-bolt-circle text-warning fs-5"></i> <span>⚡ Generate Instant Zoom Room (On-The-Spot)</span></a></li>
-                                            <li><a class="dropdown-item d-flex align-items-center gap-2 py-2" href="javascript:void(0)" id="openSchedulerPanelBtn"><i class="bx bx-calendar-event text-primary fs-5"></i> <span>📅 Schedule Meeting via Date &amp; Time Picker</span></a></li>
+                                            <li><a class="dropdown-item generate-link-option d-flex align-items-center gap-2 py-2" href="javascript:void(0)" data-type="1" data-platform="zoom"><i class="bx bx-bolt-circle text-warning fs-5"></i> <span>Generate Instant Zoom Room (On-The-Spot)</span></a></li>
+                                            <li><a class="dropdown-item d-flex align-items-center gap-2 py-2" href="javascript:void(0)" id="openSchedulerPanelBtn"><i class="bx bx-calendar-event text-primary fs-5"></i> <span>Schedule Meeting via Date &amp; Time Picker</span></a></li>
                                             <li><hr class="dropdown-divider my-1"></li>
                                             <li><a class="dropdown-item d-flex align-items-center gap-2 py-2" href="https://meet.google.com/new" target="_blank" id="openMeetDirectBtn"><i class="bx bxl-google text-danger fs-5"></i> <span>Launch Google Meet (meet.google.com/new)</span></a></li>
                                             <li><a class="dropdown-item d-flex align-items-center gap-2 py-2" href="https://zoom.us/meeting/schedule" target="_blank"><i class="bx bx-calendar text-info fs-5"></i> <span>Open Zoom Web Scheduler</span></a></li>

@@ -252,9 +252,22 @@ class WorkshopSystemTest extends TestCase
         $response = $this->postJson(route('public.workshops.enroll'), $payload);
 
         $response->assertStatus(200);
-        $response->assertJson(['success' => true]);
+        $response->assertJson(['success' => true, 'is_new_account' => true]);
+
+        // Verify Student Account Created in users table with student role
+        $this->assertDatabaseHas('users', [
+            'email' => 'fatima.zahra@example.com',
+            'name'  => 'Fatima Zahra',
+            'phone' => '03009876543',
+            'city'  => 'Islamabad',
+        ]);
+
+        $user = User::where('email', 'fatima.zahra@example.com')->first();
+        $this->assertNotNull($user);
+        $this->assertTrue($user->hasRole('student'));
 
         $this->assertDatabaseHas('workshop_registrations', [
+            'user_id'        => $user->id,
             'student_email'  => 'fatima.zahra@example.com',
             'payment_status' => 'pending',
             'payment_method' => 'easypaisa',
