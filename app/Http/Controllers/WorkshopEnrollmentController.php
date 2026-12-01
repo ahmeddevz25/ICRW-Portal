@@ -119,7 +119,7 @@ class WorkshopEnrollmentController extends Controller
                 'success'             => false,
                 'is_already_enrolled' => true,
                 'registration_code'   => $existingRegistration->registration_code,
-                'message'             => "Aap pehle hi is masterclass mein registered hain (ID: {$existingRegistration->registration_code}). Details aap ke Student Dashboard par available hain.",
+                'message'             => "You are already registered for this masterclass (ID: {$existingRegistration->registration_code}). Please view your enrollment details in your Student Dashboard.",
             ], 422);
         }
 

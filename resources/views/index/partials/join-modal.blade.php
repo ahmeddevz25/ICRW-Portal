@@ -119,7 +119,7 @@ window.openStudentJoinModal = function(workshopIdOrCode) {
             // Guard: If student is already enrolled, do not open registration modal
             if (ws.is_enrolled) {
                 showToast(
-                    'Aap pehle hi is masterclass (' + ws.title + ') mein registered hain (ID: ' + (ws.registration_code || '') + '). Connecting to dashboard...',
+                    'You are already registered for "' + ws.title + '" (ID: ' + (ws.registration_code || '') + '). Redirecting to your Student Dashboard...',
                     'info',
                     'Already Enrolled'
                 );
