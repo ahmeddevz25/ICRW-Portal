@@ -265,6 +265,34 @@ class WorkshopSystemTest extends TestCase
         $user = User::where('email', 'fatima.zahra@example.com')->first();
         $this->assertNotNull($user);
         $this->assertTrue($user->hasRole('student'));
+        $this->assertNotNull($user->temp_password);
+        $this->assertMatchesRegularExpression('/^fatima\d{3}$/', $user->temp_password);
+
+        // Verify Student Dashboard displays the temporary password marquee notice
+        $dashResponse = $this->actingAs($user)->get(route('student.dashboard'));
+        $dashResponse->assertStatus(200);
+        $dashResponse->assertSee('Password Notice');
+        $dashResponse->assertSee($user->temp_password);
+
+        // Verify Student can change password directly without typing current_password
+        $updateResponse = $this->actingAs($user)->post(route('student.profile.update'), [
+            'name'                      => 'Fatima Zahra',
+            'phone'                     => '03009876543',
+            'city'                      => 'Islamabad',
+            'new_password'              => 'MyNewPass123',
+            'new_password_confirmation' => 'MyNewPass123',
+        ]);
+        $updateResponse->assertRedirect();
+        $updateResponse->assertSessionHas('success');
+
+        $user->refresh();
+        $this->assertNull($user->temp_password);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('MyNewPass123', $user->password));
+
+        // Verify marquee disappears after changing password
+        $dashAfter = $this->actingAs($user)->get(route('student.dashboard'));
+        $dashAfter->assertStatus(200);
+        $dashAfter->assertDontSee('Password Notice');
 
         $this->assertDatabaseHas('workshop_registrations', [
             'user_id'        => $user->id,

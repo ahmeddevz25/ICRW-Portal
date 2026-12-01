@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use App\Mail\WorkshopRegistrationMail;
 use App\Helpers\ActivityLogger;
 use Illuminate\Support\Str;
@@ -170,9 +171,14 @@ class WorkshopEnrollmentController extends Controller
             $user = User::where('email', $studentEmail)->first();
 
             if (!$user) {
-                // Auto-create new student user account in users table
-                $plainPassword = 'ICRW@' . rand(1000, 9999);
-                $user = User::create([
+                // Auto-create new student user account in users table with readable name-based password (e.g. ahmed482)
+                $firstName = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', explode(' ', trim($validated['student_name']))[0] ?? 'student'));
+                if (strlen($firstName) < 3) {
+                    $firstName = 'student';
+                }
+                $plainPassword = $firstName . rand(100, 999);
+
+                $userData = [
                     'name'          => trim($validated['student_name']),
                     'email'         => $studentEmail,
                     'phone'         => trim($validated['student_phone']),
@@ -181,7 +187,13 @@ class WorkshopEnrollmentController extends Controller
                     'is_active'     => true,
                     'last_login_at' => now(),
                     'last_login_ip' => $request->ip(),
-                ]);
+                ];
+
+                if (Schema::hasColumn('users', 'temp_password')) {
+                    $userData['temp_password'] = $plainPassword;
+                }
+
+                $user = User::create($userData);
                 $isNewUser = true;
 
                 // Attach student role
@@ -201,6 +213,8 @@ class WorkshopEnrollmentController extends Controller
                 // Auto-login newly registered student
                 Auth::login($user);
                 $request->session()->regenerate();
+                $request->session()->put('student_temp_password', $plainPassword);
+                $request->session()->put('student_temp_password_user_id', $user->id);
             } else {
                 // Existing user: ensure student role
                 $studentRole = Role::firstOrCreate(

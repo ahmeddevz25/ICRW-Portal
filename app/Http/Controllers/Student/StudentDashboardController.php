@@ -8,6 +8,7 @@ use App\Models\WorkshopRegistration;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use App\Helpers\ActivityLogger;
 
 class StudentDashboardController extends Controller
@@ -46,6 +47,7 @@ class StudentDashboardController extends Controller
 
         return view('student.dashboard', [
             'user'                => $user,
+            'tempPassword'        => $user->getTemporaryPassword(),
             'registrations'       => $registrations,
             'upcomingWorkshops'   => $upcomingWorkshops,
             'enrolledWorkshopIds' => $enrolledWorkshopIds,
@@ -59,30 +61,51 @@ class StudentDashboardController extends Controller
     public function updateProfile(Request $request)
     {
         $user = Auth::user();
+        $hasTempPassword = !empty($user->getTemporaryPassword());
 
-        $validated = $request->validate([
-            'name'             => ['required', 'string', 'max:255'],
-            'phone'            => ['required', 'string', 'max:30'],
-            'city'             => ['nullable', 'string', 'max:100'],
-            'current_password' => ['nullable', 'required_with:new_password', 'string'],
-            'new_password'     => ['nullable', 'string', 'min:6', 'confirmed'],
-        ]);
+        $rules = [
+            'name'         => ['required', 'string', 'max:255'],
+            'phone'        => ['required', 'string', 'max:30'],
+            'city'         => ['nullable', 'string', 'max:100'],
+            'new_password' => ['nullable', 'string', 'min:6', 'confirmed'],
+        ];
+
+        // Require current_password only if the student does NOT have an active auto-generated temporary password
+        if (!$hasTempPassword) {
+            $rules['current_password'] = ['nullable', 'required_with:new_password', 'string'];
+        } else {
+            $rules['current_password'] = ['nullable', 'string'];
+        }
+
+        $validated = $request->validate($rules);
 
         $user->name = $validated['name'];
         $user->phone = $validated['phone'];
         $user->city = $validated['city'] ?? $user->city;
 
+        $passwordChanged = false;
         if (!empty($validated['new_password'])) {
-            if (!Hash::check($validated['current_password'], $user->password)) {
+            if (!$hasTempPassword && !Hash::check($validated['current_password'], $user->password)) {
                 return back()->withErrors(['current_password' => 'The provided current password does not match our records.'])->withInput();
             }
+
             $user->password = Hash::make($validated['new_password']);
+
+            if (Schema::hasColumn('users', 'temp_password')) {
+                $user->temp_password = null;
+            }
+            $request->session()->forget(['student_temp_password', 'student_temp_password_user_id']);
+            $passwordChanged = true;
         }
 
         $user->save();
 
-        ActivityLogger::log('StudentProfile', 'UPDATE', "Student {$user->name} updated their profile.", null, null, $user->id);
+        ActivityLogger::log('StudentProfile', 'UPDATE', "Student {$user->name} updated their profile" . ($passwordChanged ? ' and password.' : '.'), null, null, $user->id);
 
-        return back()->with('success', 'Your student profile information has been successfully updated.');
+        $msg = $passwordChanged
+            ? 'Your profile and new login password have been saved successfully!'
+            : 'Your student profile information has been successfully updated.';
+
+        return back()->with('success', $msg);
     }
 }

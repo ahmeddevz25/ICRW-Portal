@@ -108,6 +108,94 @@
         border-radius: 14px;
         padding: 16px 20px;
     }
+
+    /* Temporary Password Security Marquee Ticker */
+    .temp-pass-ticker-wrap {
+        background: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%);
+        border: 1.5px solid #f59e0b;
+        border-radius: 14px;
+        padding: 10px 14px;
+        margin-bottom: 24px;
+        box-shadow: 0 6px 20px rgba(245, 158, 11, 0.14);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        overflow: hidden;
+    }
+    .temp-pass-badge {
+        background: #b45309;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        animation: icrwPulseBadge 2s infinite;
+    }
+    @keyframes icrwPulseBadge {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(180, 83, 9, 0.45); }
+        50% { box-shadow: 0 0 0 7px rgba(180, 83, 9, 0); }
+    }
+    .temp-pass-marquee-viewport {
+        flex: 1;
+        overflow: hidden;
+        position: relative;
+        min-width: 0;
+        mask-image: linear-gradient(to right, transparent 0%, black 3%, black 97%, transparent 100%);
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, black 3%, black 97%, transparent 100%);
+    }
+    .temp-pass-marquee-track {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        gap: 48px;
+        animation: icrwMarqueeScroll 26s linear infinite;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #78350f;
+    }
+    .temp-pass-marquee-viewport:hover .temp-pass-marquee-track {
+        animation-play-state: paused;
+    }
+    @keyframes icrwMarqueeScroll {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-50%); }
+    }
+    .temp-pass-code-pill {
+        background: #ffffff;
+        color: #092145;
+        border: 1px dashed #d97706;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-family: 'SFMono-Regular', Consolas, monospace;
+        font-weight: 800;
+        font-size: 13.5px;
+        letter-spacing: 0.4px;
+    }
+    .temp-pass-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    @media (max-width: 767px) {
+        .temp-pass-ticker-wrap {
+            flex-wrap: wrap;
+        }
+        .temp-pass-marquee-viewport {
+            order: 3;
+            flex-basis: 100%;
+        }
+        .temp-pass-actions {
+            margin-left: auto;
+        }
+    }
 </style>
 @endpush
 
@@ -115,11 +203,34 @@
 <section class="student-portal-wrapper">
     <div class="auto-container">
 
-        {{-- Flash Messages --}}
-        @if(session('success'))
-            <div class="alert alert-success alert-dismissible fade show rounded-4 mb-4 border-0 shadow-sm" role="alert">
-                <i class="fa-solid fa-circle-check me-2"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        {{-- Temporary Password Marquee Banner (Shown until student sets their own password) --}}
+        @if(!empty($tempPassword))
+            <div class="temp-pass-ticker-wrap" role="alert">
+                <span class="temp-pass-badge">
+                    <i class="fa-solid fa-key"></i> Password Notice
+                </span>
+                <div class="temp-pass-marquee-viewport" title="Hover to pause">
+                    <div class="temp-pass-marquee-track">
+                        <span>
+                            Your auto-generated login password is
+                            <span class="temp-pass-code-pill">{{ $tempPassword }}</span>
+                            &mdash; Please update your password from <strong>Edit Profile</strong> so you can easily sign in anytime in the future!
+                        </span>
+                        <span aria-hidden="true">
+                            Your auto-generated login password is
+                            <span class="temp-pass-code-pill">{{ $tempPassword }}</span>
+                            &mdash; Please update your password from <strong>Edit Profile</strong> so you can easily sign in anytime in the future!
+                        </span>
+                    </div>
+                </div>
+                <div class="temp-pass-actions">
+                    <button type="button" onclick="copyTempPassword('{{ e($tempPassword) }}')" class="btn btn-sm btn-outline-dark rounded-pill px-2.5 py-1 fw-semibold" style="font-size: 11.5px; background: #ffffff;" title="Copy Temporary Password">
+                        <i class="fa-regular fa-copy me-1"></i> Copy
+                    </button>
+                    <button type="button" onclick="openChangePasswordModal()" class="btn btn-sm rounded-pill px-3 py-1 text-white fw-bold" style="background: #092145; font-size: 11.5px;">
+                        <i class="fa-solid fa-lock me-1 text-warning"></i> Change Password
+                    </button>
+                </div>
             </div>
         @endif
 
@@ -407,21 +518,46 @@
                         <input type="text" name="city" class="form-control" value="{{ old('city', $user->city) }}" placeholder="e.g. Lahore / University of Punjab">
                     </div>
                     <hr class="my-3 text-muted">
-                    <div class="mb-2">
-                        <span class="small fw-bold text-dark d-block"><i class="fa-solid fa-lock me-1 text-primary"></i> Change Password (Optional)</span>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small text-muted">Current Password</label>
-                        <input type="password" name="current_password" class="form-control" placeholder="••••••••">
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-sm-6">
-                            <label class="form-label small text-muted">New Password</label>
-                            <input type="password" name="new_password" class="form-control" placeholder="Min 6 chars">
+                    <div id="studentPasswordSection">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="small fw-bold text-dark"><i class="fa-solid fa-lock me-1 text-primary"></i> Change Password {{ !empty($tempPassword) ? '(Recommended)' : '(Optional)' }}</span>
+                            @if(!empty($tempPassword))
+                                <span class="badge rounded-pill" style="background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; font-size: 10.5px;">
+                                    <i class="fa-solid fa-key me-1"></i> Temporary Password Active
+                                </span>
+                            @endif
                         </div>
-                        <div class="col-sm-6">
-                            <label class="form-label small text-muted">Confirm Password</label>
-                            <input type="password" name="new_password_confirmation" class="form-control" placeholder="Repeat password">
+
+                        @if(!empty($tempPassword))
+                            <div class="p-2.5 px-3 mb-2 rounded-3 small" style="background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 12px; line-height: 1.45;">
+                                <i class="fa-solid fa-circle-info me-1 text-warning"></i>
+                                Your auto-generated current password is shown below. Simply enter a <strong>New Password</strong> and save — no need to type your current password.
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small text-muted mb-1">Current Password (Auto-Generated)</label>
+                                <div class="input-group">
+                                    <input type="text" name="current_password" class="form-control font-monospace fw-bold" value="{{ $tempPassword }}" readonly style="background-color: #fffbeb; border-color: #f59e0b; color: #092145;">
+                                    <button type="button" class="btn btn-outline-secondary" onclick="copyTempPassword('{{ e($tempPassword) }}')" title="Copy Password">
+                                        <i class="fa-regular fa-copy"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        @else
+                            <div class="mb-2">
+                                <label class="form-label small text-muted">Current Password</label>
+                                <input type="password" name="current_password" class="form-control" placeholder="••••••••">
+                            </div>
+                        @endif
+
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label class="form-label small text-muted">New Password</label>
+                                <input type="password" name="new_password" id="studentNewPasswordInput" class="form-control" placeholder="Min 6 chars">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label small text-muted">Confirm Password</label>
+                                <input type="password" name="new_password_confirmation" class="form-control" placeholder="Repeat password">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -437,4 +573,64 @@
         </div>
     </div>
 </div>
+@endpush
+
+@push('scripts')
+<script>
+    window.copyTempPassword = function(pass) {
+        if (!pass) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(pass).then(function() {
+                if (typeof showToast === 'function') {
+                    showToast('Temporary password "' + pass + '" copied to clipboard!', 'info', 'Copied');
+                }
+            });
+        } else {
+            const tmp = document.createElement('input');
+            tmp.value = pass;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            document.body.removeChild(tmp);
+            if (typeof showToast === 'function') {
+                showToast('Temporary password "' + pass + '" copied!', 'info', 'Copied');
+            }
+        }
+    };
+
+    window.openChangePasswordModal = function() {
+        const modalEl = document.getElementById('editProfileModal');
+        if (!modalEl) return;
+        const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+        modal.show();
+        modalEl.addEventListener('shown.bs.modal', function onShown() {
+            const section = document.getElementById('studentPasswordSection');
+            if (section) section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const newPassInput = document.getElementById('studentNewPasswordInput');
+            if (newPassInput) newPassInput.focus();
+            modalEl.removeEventListener('shown.bs.modal', onShown);
+        });
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+        @if(session('success'))
+            if (typeof showToast === 'function') {
+                showToast(@json(session('success')), 'success', 'Profile Updated');
+            }
+        @endif
+
+        @if($errors->any())
+            @foreach($errors->all() as $error)
+                if (typeof showToast === 'function') {
+                    showToast(@json($error), 'error', 'Validation Error');
+                }
+            @endforeach
+            const modalEl = document.getElementById('editProfileModal');
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                const modal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+                modal.show();
+            }
+        @endif
+    });
+</script>
 @endpush

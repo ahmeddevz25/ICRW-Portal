@@ -56,7 +56,7 @@ class WorkshopRegistrationController extends Controller
                     <div>
                         <span class="badge bg-label-dark font-monospace fw-bold">' . e($reg->registration_code) . '</span>
                         <small class="text-muted d-block mt-1" style="font-size: 11px;">
-                            <i class="bx bx-calendar me-0.5"></i>' . $reg->created_at->format('d M Y, h:i A') . '
+                            <i class="bx bx-calendar me-0.5"></i>' . $reg->created_at->timezone(config('app.timezone', 'Asia/Karachi'))->format('d M Y, h:i A') . '
                         </small>
                     </div>';
 
@@ -281,8 +281,8 @@ class WorkshopRegistrationController extends Controller
                     $r->transaction_id,
                     $r->payment_status,
                     $r->enrollment_status,
-                    $r->created_at ? $r->created_at->format('Y-m-d H:i') : '',
-                    $r->verified_at ? $r->verified_at->format('Y-m-d H:i') : '',
+                    $r->created_at ? $r->created_at->timezone(config('app.timezone', 'Asia/Karachi'))->format('Y-m-d H:i') : '',
+                    $r->verified_at ? $r->verified_at->timezone(config('app.timezone', 'Asia/Karachi'))->format('Y-m-d H:i') : '',
                 ]);
             }
 

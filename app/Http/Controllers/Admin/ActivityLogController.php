@@ -60,7 +60,7 @@ class ActivityLogController extends Controller
             'description' => $log->description,
             'ip_address'  => $log->ip_address,
             'user_agent'  => $log->user_agent,
-            'created_at'  => $log->created_at->format('M d, Y • h:i:s A'),
+            'created_at'  => $log->created_at->timezone(config('app.timezone', 'Asia/Karachi'))->format('M d, Y • h:i:s A'),
             'old_values'  => $log->old_values,
             'new_values'  => $log->new_values,
         ]);

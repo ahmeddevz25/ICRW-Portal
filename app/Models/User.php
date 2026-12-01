@@ -23,6 +23,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'temp_password',
         'avatar',
         'phone',
         'city',
@@ -38,6 +39,7 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password',
+        'temp_password',
         'remember_token',
     ];
 
@@ -123,5 +125,21 @@ class User extends Authenticatable
         }
 
         $this->roles()->detach($role->id);
+    }
+
+    /**
+     * Get the student's active auto-generated temporary password if not yet changed.
+     */
+    public function getTemporaryPassword(): ?string
+    {
+        if (!empty($this->temp_password)) {
+            return $this->temp_password;
+        }
+
+        if (session('student_temp_password_user_id') == $this->id && session('student_temp_password')) {
+            return session('student_temp_password');
+        }
+
+        return null;
     }
 }
