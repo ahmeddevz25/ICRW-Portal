@@ -6,13 +6,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Artisan;
 use App\Models\User;
-use App\Models\Role;
-use App\Models\Permission;
-use App\Models\ActivityLog;
-use App\Models\CmsPage;
-use App\Models\CmsSection;
+use App\Models\Workshop;
+use App\Models\WorkshopRegistration;
 use App\Services\CmsService;
 use App\Helpers\ActivityLogger;
+use Carbon\Carbon;
 
 class AdminController extends Controller
 {
@@ -87,33 +85,152 @@ class AdminController extends Controller
     }
 
     /**
-     * Display the Executive Admin Dashboard.
+     * Display the ICRW SaaS Executive Dashboard.
      */
     public function index()
     {
-        $stats = [
-            'total_users'       => User::count(),
-            'active_users'      => User::where('is_active', true)->count(),
-            'total_roles'       => Role::count(),
-            'total_permissions' => Permission::count(),
-            'total_logs'        => ActivityLog::count(),
-            'total_pages'       => CmsPage::count(),
-            'total_sections'    => CmsSection::count(),
+        $tz = config('app.timezone', 'Asia/Karachi');
+        $now = Carbon::now($tz);
+        $startOfMonth = $now->copy()->startOfMonth();
+        $startOfLastMonth = $now->copy()->subMonthNoOverflow()->startOfMonth();
+        $endOfLastMonth = $now->copy()->subMonthNoOverflow()->endOfMonth();
+
+        // Pull lightweight registration dataset once for DB-agnostic analytics (PostgreSQL / MySQL / SQLite)
+        $allRegistrations = WorkshopRegistration::select([
+            'id',
+            'workshop_id',
+            'student_email',
+            'student_city',
+            'payment_method',
+            'payment_amount',
+            'payment_status',
+            'created_at',
+        ])->get();
+
+        $totalRegistrations    = $allRegistrations->count();
+        $pendingRegistrations  = $allRegistrations->where('payment_status', 'pending')->count();
+        $verifiedRegistrations = $allRegistrations->where('payment_status', 'verified')->count();
+        $rejectedRegistrations = $allRegistrations->where('payment_status', 'rejected')->count();
+
+        $verifiedRevenue = (float) $allRegistrations->where('payment_status', 'verified')->sum('payment_amount');
+        $pendingRevenue  = (float) $allRegistrations->where('payment_status', 'pending')->sum('payment_amount');
+
+        $thisMonthRevenue = (float) $allRegistrations
+            ->where('payment_status', 'verified')
+            ->filter(fn($r) => $r->created_at && $r->created_at->copy()->timezone($tz)->gte($startOfMonth))
+            ->sum('payment_amount');
+
+        $lastMonthRevenue = (float) $allRegistrations
+            ->where('payment_status', 'verified')
+            ->filter(fn($r) => $r->created_at && $r->created_at->copy()->timezone($tz)->between($startOfLastMonth, $endOfLastMonth))
+            ->sum('payment_amount');
+
+        $revenueGrowthPct = $lastMonthRevenue > 0
+            ? round((($thisMonthRevenue - $lastMonthRevenue) / $lastMonthRevenue) * 100, 1)
+            : ($thisMonthRevenue > 0 ? 100.0 : 0.0);
+
+        $thisMonthEnrollments = $allRegistrations
+            ->where('payment_status', '!=', 'rejected')
+            ->filter(fn($r) => $r->created_at && $r->created_at->copy()->timezone($tz)->gte($startOfMonth))
+            ->count();
+
+        // Students count (student role accounts + distinct enrolled emails)
+        $studentRoleUsers = User::whereHas('roles', fn($q) => $q->where('slug', 'student'));
+        $totalStudents = (clone $studentRoleUsers)->count();
+        $newStudentsMonth = (clone $studentRoleUsers)->where('created_at', '>=', $startOfMonth->copy()->utc())->count();
+        $distinctEnrolledEmails = $allRegistrations->pluck('student_email')->filter()->map(fn($e) => strtolower(trim($e)))->unique()->count();
+        $totalLearners = max($totalStudents, $distinctEnrolledEmails);
+
+        // Live Workshops & Seat Occupancy
+        $activeWorkshopsCollection = Workshop::where('is_active', true)->get(['id', 'total_seats', 'is_featured', 'status', 'category_id']);
+        $activeWorkshopsCount      = $activeWorkshopsCollection->count();
+        $featuredWorkshopsCount    = $activeWorkshopsCollection->where('is_featured', true)->count();
+        $upcomingWorkshopsCount    = $activeWorkshopsCollection->where('status', 'upcoming')->count();
+        $activeWorkshopIds         = $activeWorkshopsCollection->pluck('id')->all();
+        $totalSeatCapacity         = (int) $activeWorkshopsCollection->sum('total_seats');
+        $filledSeatsCount          = $allRegistrations
+            ->whereIn('workshop_id', $activeWorkshopIds)
+            ->where('payment_status', '!=', 'rejected')
+            ->count();
+        $seatOccupancyPct = $totalSeatCapacity > 0
+            ? min(100, (int) round(($filledSeatsCount / $totalSeatCapacity) * 100))
+            : 0;
+
+        $kpis = [
+            'verified_revenue'       => $verifiedRevenue,
+            'pending_revenue'        => $pendingRevenue,
+            'this_month_revenue'     => $thisMonthRevenue,
+            'revenue_growth_pct'     => $revenueGrowthPct,
+            'avg_ticket'             => $verifiedRegistrations > 0 ? round($verifiedRevenue / $verifiedRegistrations) : 0,
+            'total_registrations'    => $totalRegistrations,
+            'pending_registrations'  => $pendingRegistrations,
+            'verified_registrations' => $verifiedRegistrations,
+            'rejected_registrations' => $rejectedRegistrations,
+            'verification_rate'      => $totalRegistrations > 0 ? (int) round(($verifiedRegistrations / $totalRegistrations) * 100) : 0,
+            'this_month_enrollments' => $thisMonthEnrollments,
+            'total_learners'         => $totalLearners,
+            'new_students_month'     => $newStudentsMonth,
+            'active_workshops'       => $activeWorkshopsCount,
+            'featured_workshops'     => $featuredWorkshopsCount,
+            'upcoming_workshops'     => $upcomingWorkshopsCount,
+            'total_seats'            => $totalSeatCapacity,
+            'filled_seats'           => $filledSeatsCount,
+            'seat_occupancy_pct'     => $seatOccupancyPct,
         ];
 
-        $recentLogs = ActivityLog::with('user')
-            ->recent()
-            ->limit(10)
-            ->get();
+        // 6-Month Revenue & Enrollment Trend
+        $monthlyLabels = [];
+        $monthlyRevenue = [];
+        $monthlyEnrollments = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $month = $now->copy()->startOfMonth()->subMonths($i);
+            $monthKey = $month->format('Y-m');
+            $monthlyLabels[] = $month->format('M Y');
 
-        $recentUsers = User::with('roles')
-            ->latest('id')
-            ->limit(6)
-            ->get();
+            $monthRegs = $allRegistrations->filter(
+                fn($r) => $r->created_at && $r->created_at->copy()->timezone($tz)->format('Y-m') === $monthKey
+            );
 
-        $rolesDistribution = Role::withCount('users')->get();
+            $monthlyRevenue[] = (float) $monthRegs->where('payment_status', 'verified')->sum('payment_amount');
+            $monthlyEnrollments[] = $monthRegs->where('payment_status', '!=', 'rejected')->count();
+        }
 
-        return view('admin.index', compact('stats', 'recentLogs', 'recentUsers', 'rolesDistribution'));
+        // Last 14 Days Revenue & Enrollment Trend
+        $dailyLabels = [];
+        $dailyRevenue = [];
+        $dailyEnrollments = [];
+        for ($i = 13; $i >= 0; $i--) {
+            $day = $now->copy()->subDays($i);
+            $dayKey = $day->format('Y-m-d');
+            $dailyLabels[] = $day->format('d M');
+
+            $dayRegs = $allRegistrations->filter(
+                fn($r) => $r->created_at && $r->created_at->copy()->timezone($tz)->format('Y-m-d') === $dayKey
+            );
+
+            $dailyRevenue[] = (float) $dayRegs->where('payment_status', 'verified')->sum('payment_amount');
+            $dailyEnrollments[] = $dayRegs->where('payment_status', '!=', 'rejected')->count();
+        }
+
+        $charts = [
+            'monthly' => [
+                'labels'      => $monthlyLabels,
+                'revenue'     => $monthlyRevenue,
+                'enrollments' => $monthlyEnrollments,
+            ],
+            'daily' => [
+                'labels'      => $dailyLabels,
+                'revenue'     => $dailyRevenue,
+                'enrollments' => $dailyEnrollments,
+            ],
+            'status_donut' => [
+                'verified' => $verifiedRegistrations,
+                'pending'  => $pendingRegistrations,
+                'rejected' => $rejectedRegistrations,
+            ],
+        ];
+
+        return view('admin.index', compact('kpis', 'charts'));
     }
 
     /**
