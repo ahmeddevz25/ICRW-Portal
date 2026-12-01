@@ -66,7 +66,7 @@ class StudentDashboardController extends Controller
         $rules = [
             'name'         => ['required', 'string', 'max:255'],
             'phone'        => ['required', 'string', 'max:30'],
-            'city'         => ['nullable', 'string', 'max:100'],
+            'city'         => ['nullable', 'string', 'max:255'],
             'new_password' => ['nullable', 'string', 'min:6', 'confirmed'],
         ];
 

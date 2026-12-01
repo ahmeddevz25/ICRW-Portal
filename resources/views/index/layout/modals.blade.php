@@ -142,8 +142,8 @@
               <input type="tel" class="auth-form-control" id="regPhone" placeholder="+92 300 1234567" required>
             </div>
             <div class="col-sm-6">
-              <label class="auth-form-label">City / Affiliation</label>
-              <input type="text" class="auth-form-control" id="regCity" placeholder="e.g. Lahore / University">
+              <label class="auth-form-label">Address</label>
+              <input type="text" class="auth-form-control" id="regCity" placeholder="e.g. Gulberg III, Lahore">
             </div>
           </div>
 

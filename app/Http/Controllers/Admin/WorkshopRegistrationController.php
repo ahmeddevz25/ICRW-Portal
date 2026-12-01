@@ -306,7 +306,7 @@ class WorkshopRegistrationController extends Controller
                 'Student Name',
                 'Email',
                 'WhatsApp / Phone',
-                'City',
+                'Address',
                 'Workshop Title',
                 'Workshop Code',
                 'Payment Method',

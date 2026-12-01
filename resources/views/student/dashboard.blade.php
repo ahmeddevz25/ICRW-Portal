@@ -514,8 +514,8 @@
                         <input type="text" name="phone" class="form-control" value="{{ old('phone', $user->phone) }}" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-bold text-dark">City / University Affiliation</label>
-                        <input type="text" name="city" class="form-control" value="{{ old('city', $user->city) }}" placeholder="e.g. Lahore / University of Punjab">
+                        <label class="form-label small fw-bold text-dark">Address</label>
+                        <input type="text" name="city" class="form-control" value="{{ old('city', $user->city) }}" placeholder="e.g. House 12, Gulberg III, Lahore">
                     </div>
                     <hr class="my-3 text-muted">
                     <div id="studentPasswordSection">

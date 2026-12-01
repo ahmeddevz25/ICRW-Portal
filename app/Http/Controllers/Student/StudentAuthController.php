@@ -88,7 +88,7 @@ class StudentAuthController extends Controller
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone'    => ['required', 'string', 'max:30'],
-            'city'     => ['nullable', 'string', 'max:100'],
+            'city'     => ['nullable', 'string', 'max:255'],
             'password' => ['required', 'string', 'min:6'],
         ], [
             'email.unique'     => 'This email address is already registered. Please sign in instead.',

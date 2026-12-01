@@ -169,7 +169,7 @@
                             <div class="small mb-1"><strong>Name:</strong> <span id="dtlStudentName">-</span></div>
                             <div class="small mb-1"><strong>Email:</strong> <span id="dtlStudentEmail">-</span></div>
                             <div class="small mb-1"><strong>WhatsApp:</strong> <span id="dtlStudentPhone">-</span></div>
-                            <div class="small mb-1"><strong>City / Institution:</strong> <span id="dtlStudentCity">-</span></div>
+                            <div class="small mb-1"><strong>Address:</strong> <span id="dtlStudentCity">-</span></div>
                             <div class="small mb-0"><strong>Registered On:</strong> <span id="dtlRegisteredAt">-</span></div>
                         </div>
                     </div>

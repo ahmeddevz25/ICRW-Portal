@@ -69,8 +69,8 @@
                                 <input type="text" name="student_phone" id="join_student_phone" class="form-control" placeholder="e.g. 0300 1234567" value="{{ auth()->user()->phone ?? '' }}" required>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small fw-bold text-dark">City / University / Affiliation</label>
-                                <input type="text" name="student_city" id="join_student_city" class="form-control" placeholder="e.g. Lahore / Punjab University" value="{{ auth()->user()->city ?? '' }}">
+                                <label class="form-label small fw-bold text-dark">Address</label>
+                                <input type="text" name="student_city" id="join_student_city" class="form-control" placeholder="e.g. House 12, Gulberg III, Lahore" value="{{ auth()->user()->city ?? '' }}">
                             </div>
                         </div>
                     </div>

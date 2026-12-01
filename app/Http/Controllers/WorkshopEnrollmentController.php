@@ -89,7 +89,7 @@ class WorkshopEnrollmentController extends Controller
             'student_name'   => ['required', 'string', 'max:255'],
             'student_email'  => ['required', 'email', 'max:255'],
             'student_phone'  => ['required', 'string', 'max:30'],
-            'student_city'   => ['nullable', 'string', 'max:100'],
+            'student_city'   => ['nullable', 'string', 'max:255'],
             'payment_method' => ['nullable', 'string', 'in:bank_transfer,easypaisa,jazzcash,cash,manual,pending'],
             'transaction_id' => ['nullable', 'string', 'max:100'],
             'payment_proof'  => ['nullable', 'file', 'mimes:jpeg,png,jpg,pdf', 'max:5120'], // 5MB max
