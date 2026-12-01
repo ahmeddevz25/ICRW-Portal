@@ -175,6 +175,57 @@ class WorkshopRegistrationController extends Controller
         return view('admin.registrations.index', compact('workshops', 'kpis'));
     }
 
+    /**
+     * Lightweight live-polling endpoint for real-time admin sidebar badges & Toastr alerts.
+     */
+    public function livePoll(Request $request)
+    {
+        $lastId = (int) $request->input('last_id', 0);
+
+        $latestId = (int) (WorkshopRegistration::max('id') ?? 0);
+        $totalCount = WorkshopRegistration::count();
+        $pendingCount = WorkshopRegistration::where('payment_status', 'pending')->count();
+        $verifiedCount = WorkshopRegistration::where('payment_status', 'verified')->count();
+        $totalRevenue = (float) WorkshopRegistration::where('payment_status', 'verified')->sum('payment_amount');
+
+        $newRegistrations = [];
+        if ($lastId > 0 && $latestId > $lastId) {
+            $tz = config('app.timezone', 'Asia/Karachi');
+            $newRegistrations = WorkshopRegistration::with('workshop:id,title,code')
+                ->where('id', '>', $lastId)
+                ->orderBy('id', 'asc')
+                ->limit(10)
+                ->get()
+                ->map(function ($reg) use ($tz) {
+                    return [
+                        'id'                => $reg->id,
+                        'registration_code' => $reg->registration_code,
+                        'student_name'      => $reg->student_name,
+                        'student_email'     => $reg->student_email,
+                        'workshop_title'    => $reg->workshop->title ?? 'Masterclass',
+                        'payment_amount'    => number_format((float) $reg->payment_amount, 0),
+                        'payment_status'    => $reg->payment_status,
+                        'created_at'        => $reg->created_at ? $reg->created_at->timezone($tz)->format('d M Y, h:i A') : '',
+                    ];
+                })
+                ->values()
+                ->toArray();
+        }
+
+        return response()->json([
+            'latest_id'         => $latestId,
+            'pending_count'     => $pendingCount,
+            'new_registrations' => $newRegistrations,
+            'kpis'              => [
+                'total'             => $totalCount,
+                'pending'           => $pendingCount,
+                'verified'          => $verifiedCount,
+                'revenue'           => $totalRevenue,
+                'revenue_formatted' => 'PKR ' . number_format($totalRevenue, 0),
+            ],
+        ]);
+    }
+
     public function show($id)
     {
         $reg = WorkshopRegistration::with(['workshop.category', 'workshop.creator', 'verifier'])->findOrFail($id);

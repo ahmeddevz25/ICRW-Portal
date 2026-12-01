@@ -42,7 +42,7 @@
                             <div class="card-body d-flex align-items-center justify-content-between p-3">
                                 <div>
                                     <span class="text-muted small fw-semibold text-uppercase">Total Applications</span>
-                                    <h3 class="mb-0 fw-bold text-dark mt-1">{{ $kpis['total'] }}</h3>
+                                    <h3 class="mb-0 fw-bold text-dark mt-1" id="kpiTotalApps">{{ $kpis['total'] }}</h3>
                                 </div>
                                 <div class="avatar avatar-md bg-label-primary rounded-3 p-2 d-flex align-items-center justify-content-center">
                                     <i class="bx bx-user-pin fs-3"></i>
@@ -55,7 +55,7 @@
                             <div class="card-body d-flex align-items-center justify-content-between p-3">
                                 <div>
                                     <span class="text-muted small fw-semibold text-uppercase">Pending Verification</span>
-                                    <h3 class="mb-0 fw-bold text-warning mt-1">{{ $kpis['pending'] }}</h3>
+                                    <h3 class="mb-0 fw-bold text-warning mt-1" id="kpiPendingApps">{{ $kpis['pending'] }}</h3>
                                 </div>
                                 <div class="avatar avatar-md bg-label-warning rounded-3 p-2 d-flex align-items-center justify-content-center">
                                     <i class="bx bx-time-five fs-3"></i>
@@ -68,7 +68,7 @@
                             <div class="card-body d-flex align-items-center justify-content-between p-3">
                                 <div>
                                     <span class="text-muted small fw-semibold text-uppercase">Verified Students</span>
-                                    <h3 class="mb-0 fw-bold text-success mt-1">{{ $kpis['verified'] }}</h3>
+                                    <h3 class="mb-0 fw-bold text-success mt-1" id="kpiVerifiedApps">{{ $kpis['verified'] }}</h3>
                                 </div>
                                 <div class="avatar avatar-md bg-label-success rounded-3 p-2 d-flex align-items-center justify-content-center">
                                     <i class="bx bx-badge-check fs-3"></i>
@@ -81,7 +81,7 @@
                             <div class="card-body d-flex align-items-center justify-content-between p-3">
                                 <div>
                                     <span class="text-muted small fw-semibold text-uppercase">Gross Verified Collection</span>
-                                    <h3 class="mb-0 fw-bold text-info mt-1">PKR {{ number_format($kpis['revenue'], 0) }}</h3>
+                                    <h3 class="mb-0 fw-bold text-info mt-1" id="kpiTotalRevenue">PKR {{ number_format($kpis['revenue'], 0) }}</h3>
                                 </div>
                                 <div class="avatar avatar-md bg-label-info rounded-3 p-2 d-flex align-items-center justify-content-center">
                                     <i class="bx bx-wallet fs-3"></i>
@@ -107,8 +107,8 @@
                                     @endforeach
                                 </select>
                                 <select id="filterPaymentStatus" class="form-select form-select-sm" style="max-width: 160px;">
-                                    <option value="">All Statuses</option>
-                                    <option value="pending" selected>Pending Review</option>
+                                    <option value="" selected>All Statuses</option>
+                                    <option value="pending">Pending Review</option>
                                     <option value="verified">Verified / Paid</option>
                                     <option value="rejected">Rejected</option>
                                 </select>
@@ -402,12 +402,25 @@ $(document).ready(function() {
                     },
                     headers: { 'Accept': 'application/json' },
                     success: function(res) {
+                        Swal.close();
                         $('#regDetailsModal').modal('hide');
-                        Swal.fire('Verified!', res.message, 'success');
+                        if (typeof toastr !== 'undefined') {
+                            toastr.success(res.message, 'Payment Verified');
+                        } else {
+                            Swal.fire('Verified!', res.message, 'success');
+                        }
                         dataTable.ajax.reload(null, false);
+                        if (typeof window.refreshAdminRegLiveStatus === 'function') {
+                            window.refreshAdminRegLiveStatus();
+                        }
                     },
                     error: function(xhr) {
-                        Swal.fire('Error', xhr.responseJSON?.message || 'Verification failed.', 'error');
+                        Swal.close();
+                        if (typeof toastr !== 'undefined') {
+                            toastr.error(xhr.responseJSON?.message || 'Verification failed.', 'Error');
+                        } else {
+                            Swal.fire('Error', xhr.responseJSON?.message || 'Verification failed.', 'error');
+                        }
                     }
                 });
             }
@@ -456,16 +469,44 @@ $(document).ready(function() {
                     headers: { 'Accept': 'application/json' },
                     success: function(res) {
                         $('#regDetailsModal').modal('hide');
-                        Swal.fire('Rejected', res.message, 'info');
+                        if (typeof toastr !== 'undefined') {
+                            toastr.warning(res.message, 'Payment Rejected');
+                        } else {
+                            Swal.fire('Rejected', res.message, 'info');
+                        }
                         dataTable.ajax.reload(null, false);
+                        if (typeof window.refreshAdminRegLiveStatus === 'function') {
+                            window.refreshAdminRegLiveStatus();
+                        }
                     },
                     error: function(xhr) {
-                        Swal.fire('Error', xhr.responseJSON?.message || 'Failed to reject payment.', 'error');
+                        if (typeof toastr !== 'undefined') {
+                            toastr.error(xhr.responseJSON?.message || 'Failed to reject payment.', 'Error');
+                        } else {
+                            Swal.fire('Error', xhr.responseJSON?.message || 'Failed to reject payment.', 'error');
+                        }
                     }
                 });
             }
         });
     }
+
+    // Listen to global live registration updates to refresh KPI cards & DataTable automatically
+    window.addEventListener('icrw:registrations-updated', function(e) {
+        const data = e.detail;
+        if (!data) return;
+
+        if (data.kpis) {
+            $('#kpiTotalApps').text(data.kpis.total);
+            $('#kpiPendingApps').text(data.kpis.pending);
+            $('#kpiVerifiedApps').text(data.kpis.verified);
+            $('#kpiTotalRevenue').text(data.kpis.revenue_formatted);
+        }
+
+        if (Array.isArray(data.new_registrations) && data.new_registrations.length > 0) {
+            dataTable.ajax.reload(null, false);
+        }
+    });
 });
 </script>
 @endpush

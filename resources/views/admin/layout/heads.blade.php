@@ -670,6 +670,32 @@
             box-shadow: none !important;
         }
 
+        /* Live Sidebar Notification Count Badge */
+        .saas-nav-count-badge {
+            margin-left: auto;
+            margin-right: 6px;
+            background: linear-gradient(135deg, #ef4444 0%, #f59e0b 100%);
+            color: #ffffff !important;
+            font-size: 10px !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            border-radius: 999px;
+            line-height: 1.4;
+            white-space: nowrap;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(239, 68, 68, 0.45);
+            animation: icrwRegBadgePulse 2.2s infinite;
+        }
+        @keyframes icrwRegBadgePulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+            50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+        }
+        .layout-menu-collapsed .saas-nav-count-badge {
+            display: none !important;
+        }
+
         </style>
     <!-- Ultra-Premium Luxury Theme -->
     <link rel="stylesheet" href="{{ asset('admin/assets/css/breakzone-luxury-theme.css') }}?v=2.0" />

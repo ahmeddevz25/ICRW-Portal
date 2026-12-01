@@ -324,9 +324,42 @@ class WorkshopSystemTest extends TestCase
             'enrollment_status' => 'registered',
         ]);
 
-        // Access registrations view
+        // Access registrations view and verify All Statuses is default + sidebar badge renders
         $viewResponse = $this->actingAs($this->superAdmin)->get(route('registrations.index'));
         $viewResponse->assertStatus(200);
+        $viewResponse->assertSee('<option value="" selected>All Statuses</option>', false);
+        $viewResponse->assertSee('sidebarPendingRegBadge');
+
+        // Verify live-poll endpoint returns pending count & newly registered student
+        $pollInitial = $this->actingAs($this->superAdmin)
+            ->getJson(route('registrations.live-poll', ['last_id' => 0]));
+        $pollInitial->assertStatus(200);
+        $pollInitial->assertJson([
+            'latest_id'     => $reg->id,
+            'pending_count' => 1,
+        ]);
+
+        // Simulate a brand new registration arriving after last_id
+        $newReg = WorkshopRegistration::create([
+            'workshop_id'       => $workshop->id,
+            'student_name'      => 'Sana Tariq',
+            'student_email'     => 'sana.tariq@example.com',
+            'student_phone'     => '03001112233',
+            'student_city'      => 'Karachi',
+            'payment_method'    => 'bank_transfer',
+            'payment_amount'    => $workshop->fee,
+            'payment_status'    => 'pending',
+            'enrollment_status' => 'registered',
+        ]);
+
+        $pollAfter = $this->actingAs($this->superAdmin)
+            ->getJson(route('registrations.live-poll', ['last_id' => $reg->id]));
+        $pollAfter->assertStatus(200);
+        $pollAfter->assertJson([
+            'latest_id'     => $newReg->id,
+            'pending_count' => 2,
+        ]);
+        $pollAfter->assertJsonPath('new_registrations.0.student_name', 'Sana Tariq');
 
         // Verify payment
         $verifyResponse = $this->actingAs($this->superAdmin)

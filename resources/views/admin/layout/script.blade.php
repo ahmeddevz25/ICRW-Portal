@@ -676,6 +676,152 @@
         setInterval(checkIdleState, 1000);
     })();
 </script>
+
+@can_perm('registrations.view')
+<script>
+    /**
+     * Global Live Student Registration Notification Poller
+     * - Updates sidebar "Registrations Desk" pending count badge in real-time
+     * - Shows clickable Toastr notifications across all admin pages when a new student registers
+     * - Notifies Registrations Desk page to live-refresh DataTable & KPI cards
+     */
+    (function () {
+        const POLL_URL = "{{ route('registrations.live-poll') }}";
+        const REG_DESK_URL = "{{ route('registrations.index') }}";
+        const LAST_ID_KEY = 'icrw_admin_last_seen_reg_id';
+        const POLL_INTERVAL_MS = 7000;
+        let isPolling = false;
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function playNotificationChime() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const now = ctx.currentTime;
+
+                [880, 1174.66].forEach(function (freq, idx) {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+                    gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+                    gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.11 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.28);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now + idx * 0.11);
+                    osc.stop(now + idx * 0.11 + 0.3);
+                });
+            } catch (e) {}
+        }
+
+        function updateSidebarBadge(pendingCount) {
+            const badge = document.getElementById('sidebarPendingRegBadge');
+            if (!badge) return;
+            const count = Number(pendingCount) || 0;
+            badge.dataset.count = count;
+            if (count > 0) {
+                badge.textContent = count + ' New';
+                badge.classList.remove('d-none');
+            } else {
+                badge.textContent = '0 New';
+                badge.classList.add('d-none');
+            }
+        }
+
+        function pollLiveRegistrations(silentOnly) {
+            if (isPolling) return;
+            if (document.hidden && !silentOnly) return;
+            isPolling = true;
+
+            let storedLastId = 0;
+            try {
+                storedLastId = parseInt(localStorage.getItem(LAST_ID_KEY) || '0', 10) || 0;
+            } catch (e) {}
+
+            fetch(POLL_URL + '?last_id=' + encodeURIComponent(storedLastId), {
+                method: 'GET',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                credentials: 'same-origin'
+            })
+            .then(function (res) {
+                if (!res.ok) return null;
+                return res.json();
+            })
+            .then(function (data) {
+                if (!data || typeof data.latest_id === 'undefined') return;
+
+                updateSidebarBadge(data.pending_count);
+
+                const latestId = parseInt(data.latest_id, 10) || 0;
+
+                // First load or database reset: sync last seen ID without spamming old records
+                if (storedLastId === 0 || latestId < storedLastId) {
+                    try { localStorage.setItem(LAST_ID_KEY, String(latestId)); } catch (e) {}
+                } else if (Array.isArray(data.new_registrations) && data.new_registrations.length > 0) {
+                    // Save latest ID immediately to prevent duplicate notifications across tabs
+                    try { localStorage.setItem(LAST_ID_KEY, String(latestId)); } catch (e) {}
+
+                    if (!silentOnly && typeof toastr !== 'undefined') {
+                        playNotificationChime();
+                        data.new_registrations.forEach(function (reg) {
+                            const htmlMsg =
+                                '<strong>' + escapeHtml(reg.student_name) + '</strong> registered for ' +
+                                '<em>' + escapeHtml(reg.workshop_title) + '</em> (PKR ' + escapeHtml(reg.payment_amount) + ')' +
+                                '<br><small style="opacity:0.9;">ID: ' + escapeHtml(reg.registration_code) + ' &bull; Click to view</small>';
+
+                            toastr.info(htmlMsg, 'New Student Registration!', {
+                                closeButton: true,
+                                progressBar: true,
+                                timeOut: 10000,
+                                extendedTimeOut: 4000,
+                                positionClass: 'toast-top-right',
+                                onclick: function () {
+                                    window.location.href = REG_DESK_URL;
+                                }
+                            });
+                        });
+                    }
+                }
+
+                // Notify Registrations Desk page (if open) to update KPIs & DataTable live
+                window.dispatchEvent(new CustomEvent('icrw:registrations-updated', { detail: data }));
+            })
+            .catch(function () {})
+            .finally(function () {
+                isPolling = false;
+            });
+        }
+
+        // Expose globally so Verify/Reject actions can refresh KPIs & sidebar badge immediately
+        window.refreshAdminRegLiveStatus = function () {
+            pollLiveRegistrations(true);
+        };
+
+        // Initial check after page settles, then poll periodically
+        setTimeout(function () { pollLiveRegistrations(false); }, 1500);
+        setInterval(function () { pollLiveRegistrations(false); }, POLL_INTERVAL_MS);
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) {
+                pollLiveRegistrations(false);
+            }
+        });
+    })();
+</script>
+@endcan_perm
 @endauth
 
 

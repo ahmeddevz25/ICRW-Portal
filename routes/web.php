@@ -193,10 +193,11 @@ Route::middleware(['admin.auth'])->group(function () {
     // Workshop Registrations & Payment Desk
     Route::prefix('admin/registrations')->name('registrations.')->controller(WorkshopRegistrationController::class)->group(function () {
         Route::get('/', 'index')->name('index')->middleware('permission:registrations.view');
+        Route::get('/live-poll', 'livePoll')->name('live-poll')->middleware('permission:registrations.view');
+        Route::get('/export/csv', 'export')->name('export')->middleware('permission:registrations.export');
         Route::get('/{id}', 'show')->name('show')->middleware('permission:registrations.view');
         Route::post('/{id}/verify', 'verifyPayment')->name('verify')->middleware('permission:registrations.verify');
         Route::post('/{id}/reject', 'rejectPayment')->name('reject')->middleware('permission:registrations.verify');
-        Route::get('/export/csv', 'export')->name('export')->middleware('permission:registrations.export');
     });
 
     // Audit Trail Activity Logs

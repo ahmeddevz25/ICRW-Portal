@@ -110,12 +110,20 @@
 
         {{-- Registrations Desk --}}
         @can_perm('registrations.view')
+            @php
+                $sidebarPendingRegCount = \App\Models\WorkshopRegistration::where('payment_status', 'pending')->count();
+            @endphp
             <li class="menu-item saas-menu-item {{ request()->routeIs('registrations.*') ? 'active' : '' }}" data-title="Registrations">
                 <a href="{{ route('registrations.index') }}" class="menu-link" title="Student Registrations & Payment Approvals">
                     <span class="saas-icon-badge icon-badge-purple">
                         <i class="bx bx-receipt"></i>
                     </span>
                     <span class="saas-link-text">Registrations Desk</span>
+                    <span id="sidebarPendingRegBadge"
+                          class="saas-nav-count-badge {{ $sidebarPendingRegCount > 0 ? '' : 'd-none' }}"
+                          data-count="{{ $sidebarPendingRegCount }}">
+                        {{ $sidebarPendingRegCount }} New
+                    </span>
                     <span class="saas-active-pill"></span>
                 </a>
             </li>
