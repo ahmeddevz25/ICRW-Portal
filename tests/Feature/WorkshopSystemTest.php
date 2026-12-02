@@ -392,4 +392,31 @@ class WorkshopSystemTest extends TestCase
         $detailsResponse->assertStatus(200);
         $detailsResponse->assertSee('Drama and Screenplaywriting');
     }
+
+    public function test_same_category_multiple_featured_workshops_enable_carousel_on_home()
+    {
+        // Add a second featured workshop in the same 'creative' category
+        Workshop::create([
+            'category_id'   => $this->category->id,
+            'created_by'    => $this->faculty1->id,
+            'title'         => 'Second Creative Carousel Masterclass',
+            'slug'          => 'second-creative-carousel-masterclass',
+            'code'          => 'WS-LIVE-CAROUSEL2',
+            'workshop_type' => 'Creative Clinic',
+            'lead_summary'  => 'Second live workshop in creative category for carousel.',
+            'schedule_time' => 'Friday • 8:00 PM PKT',
+            'duration'      => '90-Min Live',
+            'fee'           => 3000,
+            'total_seats'   => 20,
+            'is_featured'   => true,
+            'is_active'     => true,
+            'status'        => 'upcoming',
+        ]);
+
+        $homeResponse = $this->get(route('home'));
+        $homeResponse->assertStatus(200);
+        $homeResponse->assertSee('Second Creative Carousel Masterclass');
+        $homeResponse->assertSee('spotlight-tab-count');
+        $homeResponse->assertSee('swCarouselControls');
+    }
 }

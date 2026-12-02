@@ -46,9 +46,13 @@
         }
     }
 
-    // Spotlight workshops: prioritize dynamic scheduled workshops from DB, fallback to CMS/default
+    // Spotlight workshops: prioritize dynamic scheduled workshops from DB (supports multiple per stream), fallback to CMS/default
+    $spotlightWorkshopsResolved = [];
     if (!empty($spotlightByStream)) {
-        $spotlightWorkshopsResolved = $spotlightByStream;
+        foreach ($spotlightByStream as $sk => $items) {
+            $list = isset($items[0]) && is_array($items[0]) ? $items : [$items];
+            $spotlightWorkshopsResolved[$sk] = array_values($list);
+        }
     } else {
         $spotlightWorkshops = $workshopSec?->dataGet('workshops', []);
         if (empty($spotlightWorkshops)) {
@@ -77,13 +81,14 @@
                 ],
             ];
         }
-        $spotlightWorkshopsResolved = [];
         foreach ($spotlightWorkshops as $sk => $ws) {
             $ws['img'] = cms_image($ws['img'] ?? null, 'index/images/custom/track_creative.jpg');
-            $spotlightWorkshopsResolved[$sk] = $ws;
+            $spotlightWorkshopsResolved[$sk] = [$ws];
         }
     }
-    $firstWs = reset($spotlightWorkshopsResolved);
+    $firstStreamKey  = array_key_first($spotlightWorkshopsResolved) ?: 'creative';
+    $firstStreamList = $spotlightWorkshopsResolved[$firstStreamKey] ?? [];
+    $firstWs         = $firstStreamList[0] ?? [];
 
     // E-Library items JSON
     $elibItemsJs = ($portalSec?->dataGet('elibrary_items')) ?: [
@@ -331,13 +336,104 @@
                   'professional' => ['icon' => 'fa-solid fa-pen-nib text-warning', 'style' => 'border-radius: 999px; font-weight: 600; padding: 6px 18px; border: 1.5px solid #d97706; color: #78350f; background: rgba(217,119,6,0.08);'],
               ];
           @endphp
-          @foreach($spotlightWorkshopsResolved as $sKey => $ws)
-            @php $ts = $tabStyles[$sKey] ?? $tabStyles['creative']; @endphp
-            <button type="button" class="btn btn-sm single-ws-tab-btn {{ $loop->first ? 'active' : '' }} stream-tab-btn" onclick="switchSingleWorkshop('{{ $sKey }}', this)" style="{{ $ts['style'] }}">
-              <i class="{{ $ts['icon'] }} me-1"></i> {{ $ws['tab_label'] ?? ucfirst($sKey) }}
+          @foreach($spotlightWorkshopsResolved as $sKey => $streamItems)
+            @php
+                $ts = $tabStyles[$sKey] ?? $tabStyles['creative'];
+                $wsFirst = $streamItems[0] ?? [];
+                $streamCount = count($streamItems);
+            @endphp
+            <button type="button" class="btn btn-sm single-ws-tab-btn {{ $loop->first ? 'active' : '' }} stream-tab-btn d-inline-flex align-items-center gap-1" onclick="switchSingleWorkshop('{{ $sKey }}', this)" style="{{ $ts['style'] }}">
+              <i class="{{ $ts['icon'] }} me-1"></i>
+              <span>{{ $wsFirst['tab_label'] ?? ucfirst($sKey) }}</span>
+              @if($streamCount > 1)
+                <span class="badge rounded-pill ms-1 spotlight-tab-count" style="background: #092145; color: #ffffff; font-size: 10.5px; padding: 2px 7px; font-weight: 700;">{{ $streamCount }}</span>
+              @endif
             </button>
           @endforeach
         </div>
+
+        <style>
+          .spotlight-carousel-stage {
+            position: relative;
+          }
+          .spotlight-nav-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 15;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(9, 33, 69, 0.16);
+            background: rgba(255, 255, 255, 0.96);
+            color: #092145;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 22px rgba(9, 33, 69, 0.16);
+            cursor: pointer;
+            transition: all 0.2s ease;
+          }
+          .spotlight-nav-arrow:hover {
+            background: #092145;
+            color: #ffffff;
+            border-color: #092145;
+            transform: translateY(-50%) scale(1.06);
+          }
+          .spotlight-nav-prev { left: -22px; }
+          .spotlight-nav-next { right: -22px; }
+          @media (max-width: 1199px) {
+            .spotlight-nav-prev { left: 10px; }
+            .spotlight-nav-next { right: 10px; }
+          }
+          .spotlight-carousel-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            margin-top: 18px;
+            flex-wrap: wrap;
+          }
+          .spotlight-counter-pill {
+            background: #ffffff;
+            border: 1px solid #dbe4ee;
+            color: #092145;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 5px 14px;
+            border-radius: 999px;
+            box-shadow: 0 3px 10px rgba(9, 33, 69, 0.06);
+          }
+          .spotlight-dots-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+          }
+          .spotlight-dot-btn {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+            border: none;
+            background: #cbd5e1;
+            padding: 0;
+            cursor: pointer;
+            transition: all 0.25s ease;
+          }
+          .spotlight-dot-btn.active {
+            width: 28px;
+            background: #092145;
+          }
+        </style>
+
+        <!-- Single Workshop Showcase Stage (Auto-becomes Carousel when category has 2+ workshops) -->
+        @php $initialHasMultiple = count($firstStreamList) > 1; @endphp
+        <div class="spotlight-carousel-stage" id="spotlightCarouselStage">
+          <button type="button" id="swPrevBtn" class="spotlight-nav-arrow spotlight-nav-prev {{ $initialHasMultiple ? '' : 'd-none' }}" onclick="stepSpotlightCarousel(-1)" aria-label="Previous workshop">
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          <button type="button" id="swNextBtn" class="spotlight-nav-arrow spotlight-nav-next {{ $initialHasMultiple ? '' : 'd-none' }}" onclick="stepSpotlightCarousel(1)" aria-label="Next workshop">
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
 
         <!-- Single Workshop Showcase Card -->
         <div class="single-workshop-card reveal-scale-up interactive-hover-lift" id="singleWorkshopCard">
@@ -443,6 +539,25 @@
 
           </div>
         </div>
+
+        <!-- Multi-Workshop Carousel Indicator Bar (Shown automatically when a category has 2+ workshops) -->
+        <div id="swCarouselControls" class="spotlight-carousel-bar {{ $initialHasMultiple ? '' : 'd-none' }}">
+          <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-1 fw-semibold" onclick="stepSpotlightCarousel(-1)" style="font-size: 12px;">
+            <i class="fa-solid fa-arrow-left me-1"></i> Prev
+          </button>
+          <span class="spotlight-counter-pill" id="swCarouselCounter">
+            Workshop 1 of {{ count($firstStreamList) }}
+          </span>
+          <div class="spotlight-dots-wrap" id="swCarouselDots">
+            @foreach($firstStreamList as $dIdx => $dWs)
+              <button type="button" class="spotlight-dot-btn {{ $dIdx === 0 ? 'active' : '' }}" onclick="goToSpotlightSlide({{ $dIdx }})" aria-label="Show workshop {{ $dIdx + 1 }}" title="{{ $dWs['title'] ?? '' }}"></button>
+            @endforeach
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-1 fw-semibold" onclick="stepSpotlightCarousel(1)" style="font-size: 12px;">
+            Next <i class="fa-solid fa-arrow-right ms-1"></i>
+          </button>
+        </div>
+        </div><!-- /.spotlight-carousel-stage -->
 
       </div>
     </section>
@@ -707,17 +822,31 @@
 
 @push('scripts')
   <script>
-    // Single Workshop Spotlight Data (CMS Driven)
+    // Single Workshop Spotlight Data (CMS / Live DB Driven — Supports Multi-Workshop Carousel per Stream)
     const singleWorkshopsData = @json($spotlightWorkshopsResolved);
-    let currentSpotlightKey = 'creative';
+    let currentSpotlightKey = @json($firstStreamKey);
+    let currentSpotlightIndex = 0;
+    let spotlightAutoTimer = null;
     const spotlightWorkshopCodes = {
       'creative': 'WS-CW01',
       'academic': 'WS-AR01',
       'professional': 'WS-PD01'
     };
 
+    function getSpotlightList(streamKey) {
+      const entry = singleWorkshopsData[streamKey];
+      if (!entry) return [];
+      return Array.isArray(entry) ? entry : [entry];
+    }
+
+    function getActiveSpotlightWorkshop() {
+      const list = getSpotlightList(currentSpotlightKey);
+      if (!list.length) return null;
+      return list[currentSpotlightIndex] || list[0];
+    }
+
     function joinActiveSpotlightWorkshop() {
-      const data = singleWorkshopsData[currentSpotlightKey];
+      const data = getActiveSpotlightWorkshop();
       if (data && data.is_enrolled) {
         window.location.href = "{{ route('student.dashboard') }}";
         return;
@@ -730,18 +859,63 @@
       }
     }
 
-    function switchSingleWorkshop(streamKey, tabBtn) {
+    function stopSpotlightAutoPlay() {
+      if (spotlightAutoTimer) {
+        clearInterval(spotlightAutoTimer);
+        spotlightAutoTimer = null;
+      }
+    }
+
+    function startSpotlightAutoPlay() {
+      stopSpotlightAutoPlay();
+      const list = getSpotlightList(currentSpotlightKey);
+      if (list.length > 1) {
+        spotlightAutoTimer = setInterval(function () {
+          stepSpotlightCarousel(1, true);
+        }, 6500);
+      }
+    }
+
+    function updateSpotlightCarouselUI() {
+      const list = getSpotlightList(currentSpotlightKey);
+      const hasMultiple = list.length > 1;
+      const prevBtn = document.getElementById('swPrevBtn');
+      const nextBtn = document.getElementById('swNextBtn');
+      const controlsBar = document.getElementById('swCarouselControls');
+      const counterEl = document.getElementById('swCarouselCounter');
+      const dotsEl = document.getElementById('swCarouselDots');
+
+      if (prevBtn) prevBtn.classList.toggle('d-none', !hasMultiple);
+      if (nextBtn) nextBtn.classList.toggle('d-none', !hasMultiple);
+      if (controlsBar) controlsBar.classList.toggle('d-none', !hasMultiple);
+
+      if (hasMultiple) {
+        if (counterEl) {
+          counterEl.innerText = 'Workshop ' + (currentSpotlightIndex + 1) + ' of ' + list.length;
+        }
+        if (dotsEl) {
+          dotsEl.innerHTML = list.map((item, idx) => {
+            const safeTitle = String(item.title || ('Workshop ' + (idx + 1))).replace(/"/g, '&quot;');
+            return `<button type="button" class="spotlight-dot-btn ${idx === currentSpotlightIndex ? 'active' : ''}" onclick="goToSpotlightSlide(${idx})" aria-label="Show workshop ${idx + 1}" title="${safeTitle}"></button>`;
+          }).join('');
+        }
+      }
+    }
+
+    function renderSpotlightSlide(streamKey, slideIdx) {
+      const list = getSpotlightList(streamKey);
+      if (!list.length) return;
+
       currentSpotlightKey = streamKey;
-      const data = singleWorkshopsData[streamKey];
-      if (!data) return;
+      currentSpotlightIndex = ((slideIdx % list.length) + list.length) % list.length;
+      const data = list[currentSpotlightIndex];
+
+      updateSpotlightCarouselUI();
 
       const detailsBtn = document.getElementById('swDetailsBtn');
       if (detailsBtn) {
         detailsBtn.href = "{{ route('workshop.details') }}?id=" + encodeURIComponent(spotlightWorkshopCodes[streamKey] || 'WS-CW01');
       }
-
-      document.querySelectorAll('.single-ws-tab-btn').forEach(btn => btn.classList.remove('active'));
-      if (tabBtn) tabBtn.classList.add('active');
 
       const card = document.getElementById('singleWorkshopCard');
       if (card) {
@@ -776,10 +950,10 @@
 
           const takeawaysContainer = document.getElementById('swTakeawaysContainer');
           if (takeawaysContainer) {
-            const list = (Array.isArray(data.takeaways) && data.takeaways.length > 0)
+            const listItems = (Array.isArray(data.takeaways) && data.takeaways.length > 0)
               ? data.takeaways
               : [data.p1, data.p2, data.p3, data.p4].filter(Boolean);
-            takeawaysContainer.innerHTML = list.map((item, idx) => `
+            takeawaysContainer.innerHTML = listItems.map((item, idx) => `
               <div class="takeaway-item">
                 <i class="fa-solid fa-circle-check text-success"></i>
                 <span id="swP${idx + 1}">${item}</span>
@@ -811,9 +985,53 @@
           }
 
           card.classList.remove('fade-transition');
-        }, 180);
+        }, 160);
       }
     }
+
+    function switchSingleWorkshop(streamKey, tabBtn) {
+      document.querySelectorAll('.single-ws-tab-btn').forEach(btn => btn.classList.remove('active'));
+      if (tabBtn) tabBtn.classList.add('active');
+      renderSpotlightSlide(streamKey, 0);
+      startSpotlightAutoPlay();
+    }
+
+    function stepSpotlightCarousel(delta, isAuto) {
+      renderSpotlightSlide(currentSpotlightKey, currentSpotlightIndex + delta);
+      if (!isAuto) {
+        startSpotlightAutoPlay();
+      }
+    }
+
+    function goToSpotlightSlide(index) {
+      renderSpotlightSlide(currentSpotlightKey, index);
+      startSpotlightAutoPlay();
+    }
+
+    // Init carousel auto-play, hover pause & mobile swipe gestures
+    (function initSpotlightCarouselInteractions() {
+      const stage = document.getElementById('spotlightCarouselStage');
+      if (!stage) return;
+
+      stage.addEventListener('mouseenter', stopSpotlightAutoPlay);
+      stage.addEventListener('mouseleave', startSpotlightAutoPlay);
+
+      let touchStartX = 0;
+      stage.addEventListener('touchstart', function(e) {
+        if (e.changedTouches && e.changedTouches.length) {
+          touchStartX = e.changedTouches[0].screenX;
+        }
+      }, { passive: true });
+      stage.addEventListener('touchend', function(e) {
+        if (!e.changedTouches || !e.changedTouches.length) return;
+        const diff = e.changedTouches[0].screenX - touchStartX;
+        if (Math.abs(diff) > 45 && getSpotlightList(currentSpotlightKey).length > 1) {
+          stepSpotlightCarousel(diff < 0 ? 1 : -1, false);
+        }
+      }, { passive: true });
+
+      startSpotlightAutoPlay();
+    })();
 
     // E-Library Resources (CMS Driven)
     const libraryItems = @json($elibItemsJs);

@@ -45,6 +45,7 @@ class HomeController extends Controller
         $featuredWorkshops = Workshop::with(['category', 'creator'])
             ->where('is_active', true)
             ->where('is_featured', true)
+            ->orderBy('id')
             ->get();
 
         $userEnrolledWorkshopIds = [];
@@ -59,7 +60,7 @@ class HomeController extends Controller
         foreach ($featuredWorkshops as $fw) {
             $catSlug = $fw->category->slug ?? 'creative';
             $isEnrolled = in_array($fw->id, $userEnrolledWorkshopIds);
-            $spotlightByStream[$catSlug] = [
+            $spotlightByStream[$catSlug][] = [
                 'tab_label'         => $fw->category->name ?? 'Live Workshop',
                 'badge'             => 'Stream • ' . ($fw->category->name ?? 'Live Masterclass'),
                 'badgeClass'        => $catSlug === 'academic' ? 'stream-pill-academic' : ($catSlug === 'professional' ? 'stream-pill-professional' : 'stream-pill-creative'),

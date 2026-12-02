@@ -543,13 +543,8 @@
               </div>
 
               <p style="font-size: 0.84rem; color: #475569; line-height: 1.55; margin-bottom: 14px;">
-                This syllabus is part of ICRW's permanent academic directory. Browse our currently scheduled live workshops to enroll, or inquire for upcoming cohort dates.
+                This syllabus is part of ICRW's permanent academic directory for informational overview. For upcoming session schedules or inquiries, contact our admissions desk.
               </p>
-
-              <!-- Link to Active Scheduled Live Workshops -->
-              <a href="{{ route('home') }}#single-workshop" class="ws-btn-register" style="background: linear-gradient(135deg, #092145 0%, #0d2e61 100%); box-shadow: 0 6px 18px rgba(9, 33, 69, 0.22);">
-                <i class="fa-solid fa-calendar-check me-1"></i> View Upcoming Live Workshops
-              </a>
 
               <!-- WhatsApp Direct Inquiry Button -->
               <a id="wsWhatsAppBtn" href="#" target="_blank" class="ws-btn-whatsapp">
