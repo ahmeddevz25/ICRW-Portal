@@ -672,6 +672,26 @@
       }
     }
   };
+
+  // Global Scroll-Reveal Fallback for inner pages (Faculty, Workshop Details, Custom CMS Pages, Student Portal)
+  document.addEventListener('DOMContentLoaded', function () {
+    if (document.querySelector('.hero-icrw-banner')) return; // Home page handles its own continuous observer
+    var revealEls = document.querySelectorAll('.reveal-on-scroll, .reveal-slide-left, .reveal-slide-right, .reveal-scale-up, .stream-item-reveal, .stagger-child');
+    if (!revealEls.length) return;
+    if ('IntersectionObserver' in window) {
+      var obs = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.02 });
+      revealEls.forEach(function (el) { obs.observe(el); });
+    } else {
+      revealEls.forEach(function (el) { el.classList.add('is-visible'); });
+    }
+  });
 </script>
 
 @stack('scripts')

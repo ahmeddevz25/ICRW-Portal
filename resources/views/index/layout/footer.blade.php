@@ -17,7 +17,7 @@
 <!-- =======================================================
      SITE FOOTER (UNIFIED LUXURY ACADEMIC FOOTER)
      ======================================================= -->
-<footer class="main-footer reveal-on-scroll" id="siteFooter">
+<footer class="main-footer" id="siteFooter">
   <div class="bg-image zoom-two" style="background-image: url('{{ asset('index/images/background/4.jpg') }}'); opacity: 0.10;"></div>
 
   <!-- Widgets Section -->
@@ -26,7 +26,7 @@
       <div class="row clearfix">
 
         <!-- Column 1: Brand & Identity -->
-        <div class="footer-column col-xl-4 col-lg-5 col-md-12 col-sm-12 stagger-child stagger-delay-1">
+        <div class="footer-column col-xl-4 col-lg-5 col-md-12 col-sm-12">
           <div class="footer-widget about-widget">
             <a href="{{ route('home') }}" class="footer-brand-wrap text-decoration-none">
               <img src="{{ $siteLogo }}" alt="ICRW Seal" class="footer-brand-logo" loading="lazy">
@@ -50,7 +50,7 @@
         </div>
 
         <!-- Column 2: Institutional -->
-        <div class="footer-column col-xl-2 col-lg-3 col-md-6 col-sm-6 stagger-child stagger-delay-2">
+        <div class="footer-column col-xl-2 col-lg-3 col-md-6 col-sm-6">
           <div class="footer-widget">
             <h4 class="footer-widget-heading">Institutional</h4>
             <ul class="footer-links-list">
@@ -73,7 +73,7 @@
         </div>
 
         <!-- Column 3: Curriculum Tracks -->
-        <div class="footer-column col-xl-3 col-lg-4 col-md-6 col-sm-6 stagger-child stagger-delay-3">
+        <div class="footer-column col-xl-3 col-lg-4 col-md-6 col-sm-6">
           <div class="footer-widget">
             <h4 class="footer-widget-heading">Curriculum Tracks</h4>
             <ul class="footer-links-list">
@@ -88,7 +88,7 @@
         </div>
 
         <!-- Column 4: Admissions & Contact -->
-        <div class="footer-column col-xl-3 col-lg-6 col-md-12 col-sm-12 stagger-child stagger-delay-4">
+        <div class="footer-column col-xl-3 col-lg-6 col-md-12 col-sm-12">
           <div class="footer-widget contact-widget">
             <h4 class="footer-widget-heading">Admissions &amp; Contact</h4>
             <ul class="footer-contact-details">
