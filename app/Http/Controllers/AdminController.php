@@ -8,9 +8,11 @@ use Illuminate\Support\Facades\Artisan;
 use App\Models\User;
 use App\Models\Workshop;
 use App\Models\WorkshopRegistration;
+use App\Models\SiteVisit;
 use App\Services\CmsService;
 use App\Helpers\ActivityLogger;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 class AdminController extends Controller
 {
@@ -235,7 +237,29 @@ class AdminController extends Controller
             ],
         ];
 
-        return view('admin.index', compact('kpis', 'charts'));
+        // Website Visitor Analytics Summary (Today, Yesterday, 7 Days, All-Time)
+        $visitorStats = [
+            'today_unique'     => 0,
+            'today_views'      => 0,
+            'yesterday_unique' => 0,
+            'week_unique'      => 0,
+            'total_unique'     => 0,
+            'total_views'      => 0,
+        ];
+        if (Schema::hasTable('site_visits')) {
+            $todayDate = $now->toDateString();
+            $yesterdayDate = $now->copy()->subDay()->toDateString();
+            $weekStartDate = $now->copy()->subDays(6)->toDateString();
+
+            $visitorStats['today_views']      = SiteVisit::whereDate('visited_date', $todayDate)->count();
+            $visitorStats['today_unique']     = SiteVisit::whereDate('visited_date', $todayDate)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['yesterday_unique'] = SiteVisit::whereDate('visited_date', $yesterdayDate)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['week_unique']      = SiteVisit::whereDate('visited_date', '>=', $weekStartDate)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['total_views']      = SiteVisit::count();
+            $visitorStats['total_unique']     = SiteVisit::distinct('visitor_hash')->count('visitor_hash');
+        }
+
+        return view('admin.index', compact('kpis', 'charts', 'visitorStats'));
     }
 
     /**

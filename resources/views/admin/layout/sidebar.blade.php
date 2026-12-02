@@ -180,6 +180,29 @@
             <span class="saas-header-line"></span>
         </li>
 
+        {{-- Website Visitors Analytics --}}
+        @can_perm('logs.view')
+            @php
+                $sidebarTodayVisitors = \Illuminate\Support\Facades\Schema::hasTable('site_visits')
+                    ? \App\Models\SiteVisit::whereDate('visited_date', now()->timezone(config('app.timezone', 'Asia/Karachi'))->toDateString())->distinct('visitor_hash')->count('visitor_hash')
+                    : 0;
+            @endphp
+            <li class="menu-item saas-menu-item {{ request()->routeIs('visitors.*') ? 'active' : '' }}" data-title="Website Visitors">
+                <a href="{{ route('visitors.index') }}" class="menu-link" title="Website Visitor Analytics & Traffic">
+                    <span class="saas-icon-badge icon-badge-blue">
+                        <i class="bx bx-radar"></i>
+                    </span>
+                    <span class="saas-link-text">Website Visitors</span>
+                    @if($sidebarTodayVisitors > 0)
+                        <span class="badge rounded-pill ms-auto me-1" style="background: rgba(16, 185, 129, 0.22); color: #6ee7b7; font-size: 10px; font-weight: 700;">
+                            {{ $sidebarTodayVisitors }}
+                        </span>
+                    @endif
+                    <span class="saas-active-pill"></span>
+                </a>
+            </li>
+        @endcan_perm
+
         {{-- Activity Logs --}}
         @can_perm('logs.view')
             <li class="menu-item saas-menu-item {{ request()->routeIs('logs.*') ? 'active' : '' }}" data-title="Activity Logs">

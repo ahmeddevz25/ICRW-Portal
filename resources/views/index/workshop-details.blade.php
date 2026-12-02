@@ -520,36 +520,40 @@
         <!-- Right Column: Sticky Enrollment & Related Workshops -->
         <div class="col-lg-4">
           
-          <!-- Sticky Enrollment Card -->
+          <!-- Sticky Curriculum Program Card -->
           <div class="ws-sticky-sidebar">
             <div class="ws-sidebar-cover-wrap">
-              <img id="wsSidebarCover" src="{{ asset('index/images/custom/track_creative.jpg') }}" alt="Workshop Cover" class="ws-sidebar-cover">
+              <img id="wsSidebarCover" src="{{ asset('index/images/custom/track_creative.jpg') }}" alt="Curriculum Cover" class="ws-sidebar-cover">
               <div class="ws-sidebar-cover-overlay"></div>
               <div class="ws-sidebar-status-tag">
-                <span style="width: 8px; height: 8px; border-radius: 50%; background: #10b981; display: inline-block;"></span>
-                <span>Admissions Open</span>
+                <i class="fa-solid fa-book-open" style="color: #ffd700; font-size: 0.78rem;"></i>
+                <span>Curriculum Syllabus</span>
               </div>
             </div>
 
             <div class="ws-sidebar-body">
               <div class="ws-cohort-status-row">
                 <div>
-                  <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block;">Cohort Admissions</span>
-                  <span class="ws-status-val">
-                    <i class="fa-solid fa-circle-check text-success" style="font-size: 1.1rem;"></i> Admissions Open
+                  <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; display: block;">Academic Offering</span>
+                  <span class="ws-status-val" style="font-size: 1rem;">
+                    <i class="fa-solid fa-graduation-cap text-primary" style="font-size: 1rem;"></i> ICRW Curriculum Topic
                   </span>
                 </div>
-                <span class="badge rounded-pill" style="background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid rgba(16, 185, 129, 0.35); font-size: 0.75rem; font-weight: 700; padding: 6px 12px;">Live Interactive</span>
+                <span class="badge rounded-pill" style="background: rgba(9, 33, 69, 0.08); color: #092145; border: 1px solid rgba(9, 33, 69, 0.2); font-size: 0.72rem; font-weight: 700; padding: 6px 11px;">Live Format</span>
               </div>
 
-              <!-- Registration Trigger Button -->
-              <button type="button" onclick="openStudentJoinModal(window.currentWsId || 'WS-CW01')" class="ws-btn-register" id="wsRegisterBtn">
-                <i class="fa-solid fa-graduation-cap me-1"></i> Join &amp; Reserve Live Seat
-              </button>
+              <p style="font-size: 0.84rem; color: #475569; line-height: 1.55; margin-bottom: 14px;">
+                This syllabus is part of ICRW's permanent academic directory. Browse our currently scheduled live workshops to enroll, or inquire for upcoming cohort dates.
+              </p>
 
-              <!-- WhatsApp Direct Reservation Button -->
+              <!-- Link to Active Scheduled Live Workshops -->
+              <a href="{{ route('home') }}#single-workshop" class="ws-btn-register" style="background: linear-gradient(135deg, #092145 0%, #0d2e61 100%); box-shadow: 0 6px 18px rgba(9, 33, 69, 0.22);">
+                <i class="fa-solid fa-calendar-check me-1"></i> View Upcoming Live Workshops
+              </a>
+
+              <!-- WhatsApp Direct Inquiry Button -->
               <a id="wsWhatsAppBtn" href="#" target="_blank" class="ws-btn-whatsapp">
-                <i class="fa-brands fa-whatsapp fs-5"></i> Inquire / Reserve via WhatsApp
+                <i class="fa-brands fa-whatsapp fs-5"></i> Inquire via WhatsApp
               </a>
 
               <!-- Benefits Checklist -->
@@ -996,8 +1000,8 @@
       if (sbCover) sbCover.src = ws.coverImg;
 
       if (waBtn) {
-        const msg = encodeURIComponent(`Hello ICRW Admissions, I would like to reserve a seat and inquire about the masterclass: ${ws.title} (${ws.schedule}).`);
-        waBtn.href = `https://wa.me/923001234279?text=${msg}`;
+        const msg = encodeURIComponent(`Hello ICRW Admissions, I would like to inquire about upcoming cohort dates for the curriculum topic: ${ws.title}.`);
+        waBtn.href = `https://wa.me/{{ preg_replace('/[^0-9]/', '', cms_setting('payment_whatsapp_number', '923001234279')) }}?text=${msg}`;
       }
 
       renderRelatedWorkshops(ws);

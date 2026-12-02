@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\SiteSettingController;
 use App\Http\Controllers\Admin\WorkshopController;
 use App\Http\Controllers\Admin\WorkshopRegistrationController;
 use App\Http\Controllers\Admin\CurriculumTopicController;
+use App\Http\Controllers\Admin\VisitorAnalyticsController;
 use App\Http\Controllers\WorkshopEnrollmentController;
 use App\Http\Controllers\Student\StudentAuthController;
 use App\Http\Controllers\Student\StudentDashboardController;
@@ -204,6 +205,13 @@ Route::middleware(['admin.auth'])->group(function () {
     Route::prefix('admin/logs')->name('logs.')->controller(ActivityLogController::class)->group(function () {
         Route::get('/', 'index')->name('index')->middleware('permission:logs.view');
         Route::get('/{log}', 'show')->name('show')->middleware('permission:logs.view');
+        Route::post('/clear', 'clear')->name('clear')->middleware('permission:logs.clear');
+    });
+
+    // Website Visitor Analytics
+    Route::prefix('admin/visitors')->name('visitors.')->controller(VisitorAnalyticsController::class)->group(function () {
+        Route::get('/', 'index')->name('index')->middleware('permission:logs.view');
+        Route::get('/export/csv', 'export')->name('export')->middleware('permission:logs.view');
         Route::post('/clear', 'clear')->name('clear')->middleware('permission:logs.clear');
     });
 

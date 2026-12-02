@@ -498,6 +498,61 @@
                     </div>
 
                     {{-- =================================================================
+                         2B. LIVE WEBSITE TRAFFIC SUMMARY STRIP
+                         ================================================================= --}}
+                    @php
+                        $vStats = $visitorStats ?? ['today_unique' => 0, 'today_views' => 0, 'yesterday_unique' => 0, 'week_unique' => 0, 'total_unique' => 0, 'total_views' => 0];
+                    @endphp
+                    <div class="icrw-saas-card px-4 py-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-3"
+                                  style="width: 40px; height: 40px; background: rgba(9, 33, 69, 0.08); color: #092145;">
+                                <i class="bx bx-radar fs-4"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold text-dark d-flex align-items-center gap-2" style="font-size: 14px;">
+                                    <span>Public Website Traffic</span>
+                                    <span class="icrw-soft-pill" style="background: #ecfdf5; color: #047857; font-size: 10.5px;">Live Tracking</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 12px;">
+                                    Human visitors across public ICRW pages (bots excluded)
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center gap-4">
+                            <div>
+                                <div class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">Today</div>
+                                <div class="fw-bolder text-dark icrw-tabular" style="font-size: 16px;">
+                                    {{ number_format($vStats['today_unique']) }}
+                                    <small class="text-muted fw-semibold" style="font-size: 11px;">({{ number_format($vStats['today_views']) }} views)</small>
+                                </div>
+                            </div>
+                            <div class="border-start ps-3" style="border-color: #e5ebf3 !important;">
+                                <div class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">Yesterday</div>
+                                <div class="fw-bolder text-dark icrw-tabular" style="font-size: 16px;">{{ number_format($vStats['yesterday_unique']) }}</div>
+                            </div>
+                            <div class="border-start ps-3" style="border-color: #e5ebf3 !important;">
+                                <div class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">Last 7 Days</div>
+                                <div class="fw-bolder text-success icrw-tabular" style="font-size: 16px;">{{ number_format($vStats['week_unique']) }}</div>
+                            </div>
+                            <div class="border-start ps-3" style="border-color: #e5ebf3 !important;">
+                                <div class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">All-Time</div>
+                                <div class="fw-bolder text-primary icrw-tabular" style="font-size: 16px;">
+                                    {{ number_format($vStats['total_unique']) }}
+                                    <small class="text-muted fw-semibold" style="font-size: 11px;">({{ number_format($vStats['total_views']) }} views)</small>
+                                </div>
+                            </div>
+
+                            @can_perm('logs.view')
+                                <a href="{{ route('visitors.index') }}" class="btn btn-sm fw-bold rounded-pill px-3 py-1.5" style="background: #092145; color: #ffffff; font-size: 12px;">
+                                    View Visitors <i class="bx bx-right-arrow-alt ms-1"></i>
+                                </a>
+                            @endcan_perm
+                        </div>
+                    </div>
+
+                    {{-- =================================================================
                          3. ANALYTICS ROW: REVENUE & ENROLLMENTS TREND + PAYMENT CHANNELS
                          ================================================================= --}}
                     @php
