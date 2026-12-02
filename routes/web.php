@@ -41,14 +41,14 @@ Route::prefix('demo')->group(function () {
 
 // Public Student Workshop Enrollment & Payment Modal
 Route::controller(WorkshopEnrollmentController::class)->group(function () {
-    Route::get('/api/workshops/{id}/info', 'getWorkshopInfo')->name('public.workshops.info');
-    Route::post('/workshops/enroll', 'register')->name('public.workshops.enroll');
+    Route::get('/api/workshops/{id}/info', 'getWorkshopInfo')->name('public.workshops.info')->middleware('throttle:60,1');
+    Route::post('/workshops/enroll', 'register')->name('public.workshops.enroll')->middleware('throttle:10,1');
 });
 
 // Student Authentication & Virtual Campus Routes
 Route::controller(StudentAuthController::class)->group(function () {
-    Route::post('/student/login', 'login')->name('student.login');
-    Route::post('/student/register', 'register')->name('student.register');
+    Route::post('/student/login', 'login')->name('student.login')->middleware('throttle:10,1');
+    Route::post('/student/register', 'register')->name('student.register')->middleware('throttle:6,1');
     Route::match(['get', 'post'], '/student/logout', 'logout')->name('student.logout');
 });
 
@@ -71,7 +71,7 @@ Route::get('login', fn() => redirect()->route('login'));
 // Guest Auth Routes
 Route::controller(AdminController::class)->group(function () {
     Route::get('admin/login', 'LoginForm')->name('login');
-    Route::post('admin/login', 'login')->name('login.submit');
+    Route::post('admin/login', 'login')->name('login.submit')->middleware('throttle:10,1');
 });
 
 // Authenticated Admin Routes
@@ -82,9 +82,9 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::get('admin/dashboard', 'index')->name('dashboard');
         Route::post('admin/keep-alive', 'keepAlive')->name('admin.keep-alive');
         Route::post('logout', 'logout')->name('logout');
-        Route::match(['get', 'post'], 'clear-cache', 'clearcache')->name('clearcache');
-        Route::get('site-down', 'siteDown')->name('site.down');
-        Route::get('site-up', 'siteUp')->name('site.up');
+        Route::match(['get', 'post'], 'clear-cache', 'clearcache')->name('clearcache')->middleware('permission:settings.edit');
+        Route::post('site-down', 'siteDown')->name('site.down')->middleware('permission:settings.edit');
+        Route::post('site-up', 'siteUp')->name('site.up')->middleware('permission:settings.edit');
     });
 
     // Users Management
@@ -92,7 +92,7 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::get('/', 'index')->name('index')->middleware('permission:users.view');
         Route::post('/', 'store')->name('store')->middleware('permission:users.create');
         Route::put('/{id}', 'update')->name('update')->middleware('permission:users.edit');
-        Route::match(['get', 'delete'], '/delete/{id}', 'destroy')->name('destroy')->middleware('permission:users.delete');
+        Route::delete('/delete/{id}', 'destroy')->name('destroy')->middleware('permission:users.delete');
         Route::patch('/{user}/toggle-status', 'toggleStatus')->name('toggle-status')->middleware('permission:users.edit');
     });
 
@@ -100,7 +100,7 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::get('/', 'index')->middleware('permission:users.view');
         Route::post('/', 'store')->middleware('permission:users.create');
         Route::put('/{id}', 'update')->middleware('permission:users.edit');
-        Route::match(['get', 'delete'], '/delete/{id}', 'destroy')->middleware('permission:users.delete');
+        Route::delete('/delete/{id}', 'destroy')->middleware('permission:users.delete');
     });
 
     // Roles Management (Supports both 'roles' and 'roles.index')
@@ -110,14 +110,14 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::post('/store', 'store')->name('roles.store')->middleware('permission:roles.create');
         Route::get('/{id}/edit', 'edit')->name('roles.edit')->middleware('permission:roles.edit');
         Route::match(['post', 'put'], '/{id}/update', 'update')->name('roles.update')->middleware('permission:roles.edit');
-        Route::match(['get', 'delete'], '/{id}/delete', 'destroy')->name('roles.delete')->middleware('permission:roles.delete');
+        Route::delete('/{id}/delete', 'destroy')->name('roles.delete')->middleware('permission:roles.delete');
     });
 
     Route::prefix('admin/roles')->controller(RoleController::class)->group(function () {
         Route::get('/', 'index')->middleware('permission:roles.view');
         Route::post('/store', 'store')->middleware('permission:roles.create');
         Route::match(['post', 'put'], '/{id}/update', 'update')->middleware('permission:roles.edit');
-        Route::match(['get', 'delete'], '/{id}/delete', 'destroy')->middleware('permission:roles.delete');
+        Route::delete('/{id}/delete', 'destroy')->middleware('permission:roles.delete');
     });
 
     // Permissions Management (Supports both 'permissions' and 'permissions.index')
@@ -127,14 +127,14 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::post('/store', 'store')->name('permissions.store')->middleware('permission:permissions.create');
         Route::get('/edit/{id}', 'edit')->name('permissions.edit')->middleware('permission:permissions.edit');
         Route::match(['post', 'put'], '/update/{id}', 'update')->name('permissions.update')->middleware('permission:permissions.edit');
-        Route::match(['get', 'delete'], '/delete/{id}', 'destroy')->name('permissions.delete')->middleware('permission:permissions.delete');
+        Route::delete('/delete/{id}', 'destroy')->name('permissions.delete')->middleware('permission:permissions.delete');
     });
 
     Route::prefix('admin/permissions')->controller(PermissionController::class)->group(function () {
         Route::get('/', 'index')->middleware('permission:permissions.view');
         Route::post('/store', 'store')->middleware('permission:permissions.create');
         Route::match(['post', 'put'], '/update/{id}', 'update')->middleware('permission:permissions.edit');
-        Route::match(['get', 'delete'], '/delete/{id}', 'destroy')->middleware('permission:permissions.delete');
+        Route::delete('/delete/{id}', 'destroy')->middleware('permission:permissions.delete');
     });
 
     // Content Management System (Pages -> Sections) & Global SEO Settings
@@ -146,7 +146,7 @@ Route::middleware(['admin.auth'])->group(function () {
             Route::get('/{page}', 'show')->name('show')->middleware('permission:cms.view');
             Route::match(['post', 'put'], '/{page}', 'update')->name('update')->middleware('permission:cms.edit');
             Route::patch('/{page}/toggle-status', 'toggleStatus')->name('toggle-status')->middleware('permission:cms.edit');
-            Route::match(['get', 'delete'], '/{page}/delete', 'destroy')->name('destroy')->middleware('permission:cms.delete');
+            Route::delete('/{page}/delete', 'destroy')->name('destroy')->middleware('permission:cms.delete');
         });
 
         // Page Sections Management
@@ -158,7 +158,7 @@ Route::middleware(['admin.auth'])->group(function () {
             Route::match(['post', 'put'], '/{section}', 'update')->name('update')->middleware('permission:cms.edit');
             Route::patch('/{section}/toggle-status', 'toggleStatus')->name('toggle-status')->middleware('permission:cms.edit');
             Route::post('/reorder', 'reorder')->name('reorder')->middleware('permission:cms.edit');
-            Route::match(['get', 'delete'], '/{section}/delete', 'destroy')->name('destroy')->middleware('permission:cms.delete');
+            Route::delete('/{section}/delete', 'destroy')->name('destroy')->middleware('permission:cms.delete');
         });
 
         // Global Site Settings & SEO Defaults
@@ -187,7 +187,7 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::match(['post', 'put'], '/{id}', 'update')->name('update')->middleware('permission:workshops.edit');
         Route::patch('/{id}/toggle-featured', 'toggleFeatured')->name('toggle-featured')->middleware('permission:workshops.edit');
         Route::patch('/{id}/toggle-active', 'toggleActive')->name('toggle-active')->middleware('permission:workshops.edit');
-        Route::match(['get', 'delete'], '/{id}/delete', 'destroy')->name('destroy')->middleware('permission:workshops.delete');
+        Route::delete('/{id}/delete', 'destroy')->name('destroy')->middleware('permission:workshops.delete');
     });
 
     // Workshop Registrations & Payment Desk
@@ -213,29 +213,29 @@ Route::middleware(['admin.auth'])->group(function () {
         Route::post('/clear', 'clear')->middleware('permission:logs.clear');
     });
 
-    // Alias routes for testing and backwards compatibility
+    // Alias routes for testing and backwards compatibility (strictly permission-protected)
     Route::name('admin.')->group(function () {
         Route::get('admin/login-alias', fn() => redirect()->route('login'))->name('login');
         Route::get('admin/dash', [AdminController::class, 'index'])->name('dashboard');
-        Route::get('admin/users-list', [UserController::class, 'index'])->name('users.index');
-        Route::get('admin/roles-list', [RoleController::class, 'index'])->name('roles.index');
-        Route::get('admin/perms-list', [PermissionController::class, 'index'])->name('permissions.index');
-        Route::post('admin/cache-clear', [AdminController::class, 'clearcache'])->name('cache.clear');
+        Route::get('admin/users-list', [UserController::class, 'index'])->name('users.index')->middleware('permission:users.view');
+        Route::get('admin/roles-list', [RoleController::class, 'index'])->name('roles.index')->middleware('permission:roles.view');
+        Route::get('admin/perms-list', [PermissionController::class, 'index'])->name('permissions.index')->middleware('permission:permissions.view');
+        Route::post('admin/cache-clear', [AdminController::class, 'clearcache'])->name('cache.clear')->middleware('permission:settings.edit');
     });
 });
 
-// Demo subfolder support (/demo/admin)
+// Demo subfolder support (/demo/admin) - strictly permission-protected & rate-limited
 Route::prefix('demo')->group(function () {
     Route::get('admin', fn() => redirect('demo/admin/login'));
     Route::get('admin/login', [AdminController::class, 'LoginForm']);
-    Route::post('admin/login', [AdminController::class, 'login']);
+    Route::post('admin/login', [AdminController::class, 'login'])->middleware('throttle:10,1');
 
     Route::middleware(['admin.auth'])->group(function () {
         Route::get('admin/dashboard', [AdminController::class, 'index']);
-        Route::get('admin/users', [UserController::class, 'index']);
-        Route::get('admin/roles', [RoleController::class, 'index']);
-        Route::get('admin/permissions', [PermissionController::class, 'index']);
-        Route::get('admin/logs', [ActivityLogController::class, 'index']);
-        Route::match(['get', 'post'], 'admin/clear-cache', [AdminController::class, 'clearcache']);
+        Route::get('admin/users', [UserController::class, 'index'])->middleware('permission:users.view');
+        Route::get('admin/roles', [RoleController::class, 'index'])->middleware('permission:roles.view');
+        Route::get('admin/permissions', [PermissionController::class, 'index'])->middleware('permission:permissions.view');
+        Route::get('admin/logs', [ActivityLogController::class, 'index'])->middleware('permission:logs.view');
+        Route::match(['get', 'post'], 'admin/clear-cache', [AdminController::class, 'clearcache'])->middleware('permission:settings.edit');
     });
 });

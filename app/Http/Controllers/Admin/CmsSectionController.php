@@ -433,7 +433,8 @@ class CmsSectionController extends Controller
             mkdir($dir, 0755, true);
         }
 
-        $filename = Str::slug($prefix, '_') . '_' . time() . '_' . Str::random(4) . '.' . $file->getClientOriginalExtension();
+        $safeExt = strtolower($file->extension() ?: 'jpg');
+        $filename = Str::slug($prefix, '_') . '_' . time() . '_' . Str::random(4) . '.' . $safeExt;
         $file->move($dir, $filename);
 
         return 'uploads/cms/' . $filename;

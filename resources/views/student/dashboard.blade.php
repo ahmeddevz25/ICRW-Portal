@@ -1,6 +1,7 @@
 @extends('index.layout')
 
 @section('title', 'Student Virtual Campus & Portal | ICRW')
+@section('robots', 'noindex, nofollow')
 
 @push('styles')
 <style>

@@ -1,8 +1,9 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Block direct access to sensitive files
-    RewriteRule ^(\.env|\.git) - [F,L]
+    # Block direct access to sensitive files and directories
+    RewriteRule ^(\.env|\.git|composer\.(json|lock)|phpunit\.xml|artisan|database|storage|vendor|tests) - [F,L]
+    RewriteRule \.(sql|bak|log|zip)$ - [F,L]
 
     RewriteRule ^$ public/ [L]
     RewriteRule (.*) public/$1 [L]

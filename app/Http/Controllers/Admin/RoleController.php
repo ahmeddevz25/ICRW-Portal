@@ -167,6 +167,13 @@ class RoleController extends Controller
     {
         $role = Role::findOrFail($id);
 
+        if ($role->slug === 'super-admin' && !auth()->user()->isSuperAdmin()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['message' => 'Forbidden: Only a Super Administrator can modify the Super Admin role.'], 403);
+            }
+            return back()->with('error', 'Forbidden: Only a Super Administrator can modify the Super Admin role.');
+        }
+
         $validated = $request->validate([
             'name'        => ['required', 'string', 'max:255'],
             'permissions' => ['nullable', 'array'],

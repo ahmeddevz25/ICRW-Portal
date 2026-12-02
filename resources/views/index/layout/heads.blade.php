@@ -1,19 +1,30 @@
 @php
-    $seoTitle = ($cmsPage->meta_title ?? null)
+    $overrideTitle = trim($__env->yieldContent('seo_title'));
+    $overrideDesc  = trim($__env->yieldContent('seo_description'));
+    $overrideRobots = trim($__env->yieldContent('robots'));
+    $overrideCanonical = trim($__env->yieldContent('canonical'));
+
+    $seoTitle = $overrideTitle
+        ?: ($cmsPage->meta_title ?? null)
         ?: trim($__env->yieldContent('title'))
         ?: cms_setting('seo_default_title', 'Institute of Creative and Research Writing (ICRW) | Where Ideas Become Words');
 
-    $seoDescription = ($cmsPage->meta_description ?? null)
+    $seoDescription = $overrideDesc
+        ?: ($cmsPage->meta_description ?? null)
         ?: trim($__env->yieldContent('meta_description'))
         ?: cms_setting('seo_default_description', 'Institute of Creative and Research Writing (ICRW) — Premier international learning platform offering live interactive cohorts, 1-on-1 manuscript critiques, academic publishing mentorship, and verifiable credentials.');
 
     $seoKeywords = ($cmsPage->meta_keywords ?? null)
         ?: cms_setting('seo_default_keywords', 'ICRW, Creative Writing Workshops, Research Writing, Academic Publishing, Live Masterclasses');
 
-    $seoRobots = ($cmsPage->robots ?? null) ?: 'index, follow';
-    $seoCanonical = ($cmsPage->canonical_url ?? null) ?: url()->current();
-    $ogTitle = ($cmsPage->og_title ?? null) ?: $seoTitle;
-    $ogDescription = ($cmsPage->og_description ?? null) ?: $seoDescription;
+    $isNonIndexablePath = request()->is('demo') || request()->is('demo/*') || request()->is('student') || request()->is('student/*');
+    $seoRobots = $isNonIndexablePath
+        ? 'noindex, nofollow'
+        : ($overrideRobots ?: (($cmsPage->robots ?? null) ?: 'index, follow'));
+
+    $seoCanonical = $overrideCanonical ?: (($cmsPage->canonical_url ?? null) ?: url()->current());
+    $ogTitle = $overrideTitle ?: (($cmsPage->og_title ?? null) ?: $seoTitle);
+    $ogDescription = $overrideDesc ?: (($cmsPage->og_description ?? null) ?: $seoDescription);
     $ogImage = cms_image($cmsPage->og_image ?? null, cms_setting('seo_default_og_image', 'index/images/custom/hero_founder_syrrina.jpg'));
     $faviconUrl = cms_image(cms_setting('site_favicon'), 'index/welcome/logo.png');
     $siteName = cms_setting('site_name', 'Institute of Creative and Research Writing (ICRW)');

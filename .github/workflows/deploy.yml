@@ -93,3 +93,4 @@ jobs:
             README.md
             client req.txt
             *.zip
+            *.sql

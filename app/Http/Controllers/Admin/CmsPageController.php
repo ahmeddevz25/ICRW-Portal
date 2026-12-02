@@ -321,7 +321,8 @@ class CmsPageController extends Controller
             mkdir($dir, 0755, true);
         }
 
-        $filename = $prefix . '_' . time() . '_' . Str::random(5) . '.' . $file->getClientOriginalExtension();
+        $safeExt = strtolower($file->extension() ?: 'jpg');
+        $filename = $prefix . '_' . time() . '_' . Str::random(5) . '.' . $safeExt;
         $file->move($dir, $filename);
 
         return 'uploads/cms/' . $filename;

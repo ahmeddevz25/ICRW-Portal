@@ -19,8 +19,12 @@ class AdminController extends Controller
      */
     public function LoginForm()
     {
-        if (Auth::check() && Auth::user()->roles->isNotEmpty()) {
-            return redirect()->route('dashboard');
+        if (Auth::check()) {
+            $user = Auth::user();
+            $hasAdminRole = $user->isSuperAdmin() || $user->hasRole(['academic-admin', 'auditor']) || $user->roles->where('slug', '!=', 'student')->isNotEmpty();
+            if ($hasAdminRole) {
+                return redirect()->route('dashboard');
+            }
         }
 
         return view('admin.login');
@@ -51,8 +55,9 @@ class AdminController extends Controller
             }
 
 
-            if ($user->roles->isEmpty()) {
-                ActivityLogger::log('Auth', 'LOGIN_BLOCKED', "User without admin roles attempted portal access: {$user->email}", null, null, $user->id);
+            $hasAdminRole = $user->isSuperAdmin() || $user->hasRole(['academic-admin', 'auditor']) || $user->roles->where('slug', '!=', 'student')->isNotEmpty();
+            if (!$hasAdminRole) {
+                ActivityLogger::log('Auth', 'LOGIN_BLOCKED', "Non-admin user attempted executive portal login: {$user->email}", null, null, $user->id);
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();

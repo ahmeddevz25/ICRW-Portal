@@ -1,5 +1,8 @@
 User-agent: *
 Disallow: /admin/
+Disallow: /demo/
+Disallow: /student/
+Disallow: /api/
 Disallow: /login
 Disallow: /users/
 Disallow: /roles/

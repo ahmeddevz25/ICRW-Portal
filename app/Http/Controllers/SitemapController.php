@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CmsPage;
+use App\Models\CurriculumTopic;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Schema;
 
@@ -40,6 +41,23 @@ class SitemapController extends Controller
                 'changefreq' => 'weekly',
                 'priority'   => '1.0',
             ];
+        }
+
+        // Include active curriculum / workshop syllabus detail URLs for search engine indexing
+        if (Schema::hasTable('curriculum_topics')) {
+            $topics = CurriculumTopic::where('is_active', true)->orderBy('sort_order')->get();
+            foreach ($topics as $topic) {
+                $topicKey = $topic->code ?: $topic->slug;
+                if (!$topicKey) {
+                    continue;
+                }
+                $urls[] = [
+                    'loc'        => route('workshop.details') . '?id=' . urlencode($topicKey),
+                    'lastmod'    => ($topic->updated_at ?? now())->toAtomString(),
+                    'changefreq' => 'monthly',
+                    'priority'   => '0.7',
+                ];
+            }
         }
 
         $xml = view('seo.sitemap', ['urls' => $urls])->render();

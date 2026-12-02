@@ -104,13 +104,15 @@ class WorkshopEnrollmentController extends Controller
             ], 422);
         }
 
-        // Guard: Prevent duplicate registration for already registered student
+        $studentEmail = strtolower(trim($validated['student_email']));
+
+        // Guard: Prevent duplicate registration for already registered student (case-insensitive)
         $existingRegistration = WorkshopRegistration::where('workshop_id', $workshop->id)
-            ->where(function ($query) use ($validated) {
+            ->where(function ($query) use ($studentEmail) {
                 if (auth()->check()) {
                     $query->where('user_id', auth()->id());
                 }
-                $query->orWhere('student_email', strtolower($validated['student_email']));
+                $query->orWhereRaw('LOWER(student_email) = ?', [$studentEmail]);
             })
             ->first();
 
@@ -123,11 +125,12 @@ class WorkshopEnrollmentController extends Controller
             ], 422);
         }
 
-        // Handle Payment Proof File Upload
+        // Handle Payment Proof File Upload (use MIME-verified extension)
         $proofPath = null;
         if ($request->hasFile('payment_proof')) {
             $file = $request->file('payment_proof');
-            $filename = 'proof_' . time() . '_' . Str::random(8) . '.' . $file->getClientOriginalExtension();
+            $safeExt = strtolower($file->extension() ?: 'bin');
+            $filename = 'proof_' . time() . '_' . Str::random(8) . '.' . $safeExt;
             $destinationPath = public_path('uploads/receipts');
             if (!file_exists($destinationPath)) {
                 mkdir($destinationPath, 0755, true);
@@ -137,7 +140,6 @@ class WorkshopEnrollmentController extends Controller
         }
 
         // Resolve or Link/Create Student User Account
-        $studentEmail = strtolower(trim($validated['student_email']));
         $plainPassword = null;
         $isNewUser = false;
         $user = null;
@@ -215,39 +217,21 @@ class WorkshopEnrollmentController extends Controller
                 $request->session()->regenerate();
                 $request->session()->put('student_temp_password', $plainPassword);
                 $request->session()->put('student_temp_password_user_id', $user->id);
-            } else {
-                // Existing user: ensure student role
-                $studentRole = Role::firstOrCreate(
-                    ['slug' => 'student'],
-                    [
-                        'name'        => 'Student',
-                        'description' => 'Enrolled student with access to Student Virtual Campus & Dashboard',
-                        'is_system'   => true,
-                        'priority'    => 5,
-                    ]
-                );
-                $user->roles()->syncWithoutDetaching([$studentRole->id]);
-
-                if (empty($user->phone) && !empty($validated['student_phone'])) {
-                    $user->phone = trim($validated['student_phone']);
-                }
-                if (empty($user->city) && !empty($validated['student_city'])) {
-                    $user->city = trim($validated['student_city']);
-                }
-                $user->save();
             }
 
+            // For existing accounts submitted by unauthenticated guests:
+            // Link user_id to the registration WITHOUT mutating the existing user's profile or roles.
             $studentUserId = $user->id;
         }
 
-        // Create Registration Record
+        // Create Registration Record (always normalized lowercase email)
         $registration = WorkshopRegistration::create([
             'user_id'           => $studentUserId,
             'workshop_id'       => $workshop->id,
-            'student_name'      => $validated['student_name'],
-            'student_email'     => $validated['student_email'],
-            'student_phone'     => $validated['student_phone'],
-            'student_city'      => $validated['student_city'] ?? null,
+            'student_name'      => trim($validated['student_name']),
+            'student_email'     => $studentEmail,
+            'student_phone'     => trim($validated['student_phone']),
+            'student_city'      => !empty($validated['student_city']) ? trim($validated['student_city']) : null,
             'payment_method'    => $validated['payment_method'] ?? 'bank_transfer',
             'payment_amount'    => $workshop->fee,
             'transaction_id'    => $validated['transaction_id'] ?? null,
@@ -271,11 +255,9 @@ class WorkshopEnrollmentController extends Controller
             'registration_code' => $registration->registration_code,
             'message'           => "Registration submitted successfully! An official email with bank & payment instructions has been sent to {$registration->student_email}.",
             'is_new_account'    => $isNewUser,
-            'user'              => [
-                'id'    => $user->id,
-                'name'  => $user->name,
-                'email' => $user->email,
-            ],
+            'user'              => $isNewUser || auth()->check() ? [
+                'email' => $registration->student_email,
+            ] : null,
             'data'              => [
                 'registration_code' => $registration->registration_code,
                 'workshop_title'    => $workshop->title,

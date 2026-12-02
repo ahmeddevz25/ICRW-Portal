@@ -47,7 +47,7 @@ class SiteSettingController extends Controller
             }
 
             $request->validate([
-                "setting_files.{$key}" => ['image', 'mimes:jpg,jpeg,png,webp,ico,svg', 'max:4096'],
+                "setting_files.{$key}" => ['image', 'mimes:jpg,jpeg,png,webp,ico', 'max:4096'],
             ]);
 
             $dir = public_path('uploads/cms');
@@ -55,7 +55,8 @@ class SiteSettingController extends Controller
                 mkdir($dir, 0755, true);
             }
 
-            $filename = 'setting_' . Str::slug($key, '_') . '_' . time() . '.' . $file->getClientOriginalExtension();
+            $safeExt = strtolower($file->extension() ?: 'png');
+            $filename = 'setting_' . Str::slug($key, '_') . '_' . time() . '.' . $safeExt;
             $file->move($dir, $filename);
 
             $allSettings[$key]->update(['value' => 'uploads/cms/' . $filename]);

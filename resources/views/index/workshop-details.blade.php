@@ -1,6 +1,11 @@
 @extends('index.layout')
 
 @section('title', 'Workshop Details | Institute of Creative and Research Writing (ICRW)')
+@if(!empty($currentTopic))
+    @section('seo_title', $currentTopic->title . ' | ICRW Masterclass')
+    @section('seo_description', \Illuminate\Support\Str::limit(strip_tags($currentTopic->lead_summary ?: 'Comprehensive syllabus, schedule, and live enrollment details for ' . $currentTopic->title . ' at ICRW.'), 160))
+    @section('canonical', route('workshop.details') . '?id=' . urlencode($currentTopic->code ?: $currentTopic->slug))
+@endif
 
 @section('meta_description', 'Comprehensive syllabus, schedule, curriculum breakdown, and enrollment details for ICRW Specialized Writing Masterclasses.')
 

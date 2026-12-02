@@ -149,12 +149,20 @@ class UserController extends Controller
             'email_verified_at' => now(),
         ]);
 
-        // Attach role
+        // Attach role (Prevent non-Super-Admin from assigning Super Admin role)
         $roleInput = $validated['role'] ?? $validated['roles'] ?? null;
         if ($roleInput) {
             $role = is_array($roleInput)
                 ? Role::whereIn('id', $roleInput)->orWhereIn('name', $roleInput)->get()
                 : Role::where('name', $roleInput)->orWhere('slug', $roleInput)->orWhere('id', $roleInput)->get();
+
+            if (!Auth::user()->isSuperAdmin() && $role->contains('slug', 'super-admin')) {
+                $user->delete();
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['message' => 'Forbidden: Only a Super Administrator can assign the Super Admin role.'], 403);
+                }
+                return back()->with('error', 'Forbidden: Only a Super Administrator can assign the Super Admin role.');
+            }
 
             if ($role->isNotEmpty()) {
                 $user->roles()->sync($role->pluck('id'));
@@ -177,6 +185,14 @@ class UserController extends Controller
     {
         $user = User::findOrFail($id);
 
+        // Prevent non-Super-Admin from modifying a Super Admin account
+        if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['message' => 'Forbidden: Only a Super Administrator can modify a Super Admin account.'], 403);
+            }
+            return back()->with('error', 'Forbidden: Only a Super Administrator can modify a Super Admin account.');
+        }
+
         $validated = $request->validate([
             'name'      => ['required', 'string', 'max:255'],
             'email'     => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
@@ -186,6 +202,22 @@ class UserController extends Controller
             'roles'     => ['nullable'],
             'is_active' => ['nullable'],
         ]);
+
+        // Check role escalation before saving
+        $roleInput = $validated['role'] ?? $validated['roles'] ?? null;
+        $resolvedRoles = collect();
+        if ($roleInput) {
+            $resolvedRoles = is_array($roleInput)
+                ? Role::whereIn('id', $roleInput)->orWhereIn('name', $roleInput)->get()
+                : Role::where('name', $roleInput)->orWhere('slug', $roleInput)->orWhere('id', $roleInput)->get();
+
+            if (!Auth::user()->isSuperAdmin() && $resolvedRoles->contains('slug', 'super-admin')) {
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['message' => 'Forbidden: Only a Super Administrator can assign the Super Admin role.'], 403);
+                }
+                return back()->with('error', 'Forbidden: Only a Super Administrator can assign the Super Admin role.');
+            }
+        }
 
         $data = [
             'name'      => $validated['name'],
@@ -201,15 +233,8 @@ class UserController extends Controller
         $user->update($data);
 
         // Sync role
-        $roleInput = $validated['role'] ?? $validated['roles'] ?? null;
-        if ($roleInput) {
-            $role = is_array($roleInput)
-                ? Role::whereIn('id', $roleInput)->orWhereIn('name', $roleInput)->get()
-                : Role::where('name', $roleInput)->orWhere('slug', $roleInput)->orWhere('id', $roleInput)->get();
-
-            if ($role->isNotEmpty()) {
-                $user->roles()->sync($role->pluck('id'));
-            }
+        if ($resolvedRoles->isNotEmpty()) {
+            $user->roles()->sync($resolvedRoles->pluck('id'));
         }
 
         ActivityLogger::log('Users', 'UPDATE', "Updated user details for: {$user->name}");
@@ -233,6 +258,13 @@ class UserController extends Controller
                 return response()->json(['message' => 'Security warning: You cannot delete your own administrative account.'], 403);
             }
             return back()->with('error', 'Security warning: You cannot delete your own administrative account.');
+        }
+
+        if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['message' => 'Forbidden: Only a Super Administrator can delete a Super Admin account.'], 403);
+            }
+            return back()->with('error', 'Forbidden: Only a Super Administrator can delete a Super Admin account.');
         }
 
         if ($user->isSuperAdmin() && User::whereHas('roles', fn($q) => $q->where('slug', 'super-admin'))->count() <= 1) {
@@ -262,6 +294,10 @@ class UserController extends Controller
     {
         if ($user->id === Auth::id()) {
             return back()->with('error', 'You cannot deactivate your own account.');
+        }
+
+        if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
+            return back()->with('error', 'Forbidden: Only a Super Administrator can change a Super Admin account status.');
         }
 
         $user->is_active = !$user->is_active;
