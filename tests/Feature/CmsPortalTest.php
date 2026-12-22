@@ -224,4 +224,190 @@ class CmsPortalTest extends TestCase
         $this->get('/')->assertSee(route('faculty'), false);
         $this->get('/faculty')->assertStatus(200)->assertDontSee('index/styles.css', false);
     }
+
+    public function test_faculty_directory_checkbox_selection_syncs_live_to_home_page(): void
+    {
+        $facultyPage = CmsPage::where('slug', 'faculty')->firstOrFail();
+        $facultyProfilesSec = CmsSection::where('page_id', $facultyPage->id)
+            ->where('section_type', 'faculty_profiles')
+            ->firstOrFail();
+
+        $homePage = CmsPage::where('slug', 'home')->firstOrFail();
+        $homeFacultySec = CmsSection::where('page_id', $homePage->id)
+            ->where('section_type', 'faculty_showcase')
+            ->firstOrFail();
+
+        // 1. Add a 3rd faculty member on the Faculty page
+        $existingProfiles = $facultyProfilesSec->data['profiles'] ?? [];
+        $profilesPayload = [];
+        foreach ($existingProfiles as $p) {
+            $profilesPayload[] = [
+                'name'              => $p['name'],
+                'role'              => $p['role'] ?? '',
+                'anchor'            => $p['anchor'] ?? '',
+                'position_heading'  => $p['position_heading'] ?? '',
+                'affiliations'      => $p['affiliations'] ?? '',
+                'bio'               => $p['bio'] ?? '',
+                'quote'             => $p['quote'] ?? '',
+                'highlights_text'   => implode(', ', $p['highlights'] ?? []),
+                'list_heading'      => $p['list_heading'] ?? 'Published Works & Credentials:',
+                'publications_text' => implode("\n", $p['publications'] ?? []),
+                'existing_image'    => $p['image'] ?? '',
+                'image_alt'         => $p['image_alt'] ?? '',
+            ];
+        }
+        $profilesPayload[] = [
+            'name'              => 'Dr. Tariq Mehmood',
+            'role'              => 'Senior Research Fellow • Oxford',
+            'anchor'            => 'dr-tariq',
+            'position_heading'  => 'Professor of Comparative Literature',
+            'affiliations'      => 'University of Oxford & ICRW Advisory Council',
+            'bio'               => 'Dr. Tariq Mehmood leads international research seminars in comparative poetics and academic publishing.',
+            'quote'             => 'Rigorous inquiry turns raw observation into enduring scholarship.',
+            'highlights_text'   => 'Oxford Fellow, 40+ Peer-Reviewed Papers',
+            'list_heading'      => 'Selected Publications:',
+            'publications_text' => 'Comparative Poetics Today (2025)',
+            'existing_image'    => '',
+            'image_alt'         => 'Dr. Tariq Mehmood Portrait',
+        ];
+
+        $this->actingAs($this->admin)
+            ->put("/admin/cms/pages/{$facultyPage->id}/sections/{$facultyProfilesSec->id}", [
+                'name'         => $facultyProfilesSec->name,
+                'section_key'  => $facultyProfilesSec->section_key,
+                'section_type' => 'faculty_profiles',
+                'title'        => $facultyProfilesSec->title,
+                'sort_order'   => $facultyProfilesSec->sort_order,
+                'is_active'    => '1',
+                'data'         => ['profiles' => $profilesPayload],
+            ])
+            ->assertRedirect("/admin/cms/pages/{$facultyPage->id}/sections");
+
+        // 2. Open Home page Faculty Showcase edit screen -> all 3 members appear as checkboxes
+        $editScreen = $this->actingAs($this->admin)
+            ->get("/admin/cms/pages/{$homePage->id}/sections/{$homeFacultySec->id}/edit");
+        $editScreen->assertStatus(200);
+        $editScreen->assertSee('data[selected_faculty_anchors][]', false);
+        $editScreen->assertSee('Dr. Syrrina Ahsan Ali Haque');
+        $editScreen->assertSee('Ms. Amber Arif');
+        $editScreen->assertSee('Dr. Tariq Mehmood');
+
+        // 3. Select ONLY Dr. Syrrina and Dr. Tariq via checkboxes (uncheck Ms. Amber)
+        $this->actingAs($this->admin)
+            ->put("/admin/cms/pages/{$homePage->id}/sections/{$homeFacultySec->id}", [
+                'name'         => $homeFacultySec->name,
+                'section_key'  => $homeFacultySec->section_key,
+                'section_type' => 'faculty_showcase',
+                'badge_text'   => $homeFacultySec->badge_text,
+                'title'        => $homeFacultySec->title,
+                'subtitle'     => $homeFacultySec->subtitle,
+                'sort_order'   => $homeFacultySec->sort_order,
+                'is_active'    => '1',
+                'data'         => [
+                    'selection_mode'           => 'directory',
+                    'selected_faculty_anchors' => ['dr-syrrina', 'dr-tariq'],
+                ],
+            ])
+            ->assertRedirect("/admin/cms/pages/{$homePage->id}/sections");
+
+        // 4. Verify Home page #faculty-section renders ONLY selected members & excludes unchecked member
+        $homeRes = $this->get('/');
+        $homeRes->assertStatus(200);
+        preg_match('/<section[^>]*id="faculty-section"[^>]*>.*?<\/section>/s', $homeRes->getContent(), $matches);
+        $this->assertNotEmpty($matches, 'Home #faculty-section was not found.');
+        $facultySectionHtml = $matches[0];
+
+        $this->assertStringContainsString('Dr. Tariq Mehmood', $facultySectionHtml);
+        $this->assertStringContainsString('Rigorous inquiry turns raw observation into enduring scholarship.', $facultySectionHtml);
+        $this->assertStringContainsString(route('faculty') . '#dr-tariq', $facultySectionHtml);
+        $this->assertStringContainsString(route('faculty') . '#dr-syrrina', $facultySectionHtml);
+        $this->assertStringNotContainsString(route('faculty') . '#ms-amber', $facultySectionHtml);
+        $this->assertStringNotContainsString('Ms. Amber Arif', $facultySectionHtml);
+
+        // 5. Edit Dr. Tariq on the Faculty page ONLY -> Home page automatically reflects updated role & quote
+        $profilesPayload[count($profilesPayload) - 1]['role'] = 'Chair of Research Methodology • ICRW';
+        $profilesPayload[count($profilesPayload) - 1]['quote'] = 'Updated quote synced automatically from Faculty Directory.';
+
+        $this->actingAs($this->admin)
+            ->put("/admin/cms/pages/{$facultyPage->id}/sections/{$facultyProfilesSec->id}", [
+                'name'         => $facultyProfilesSec->name,
+                'section_key'  => $facultyProfilesSec->section_key,
+                'section_type' => 'faculty_profiles',
+                'title'        => $facultyProfilesSec->title,
+                'sort_order'   => $facultyProfilesSec->sort_order,
+                'is_active'    => '1',
+                'data'         => ['profiles' => $profilesPayload],
+            ])
+            ->assertRedirect("/admin/cms/pages/{$facultyPage->id}/sections");
+
+        $homeUpdated = $this->get('/');
+        $homeUpdated->assertStatus(200);
+        $homeUpdated->assertSee('Chair of Research Methodology');
+        $homeUpdated->assertSee('Updated quote synced automatically from Faculty Directory.');
+    }
+
+    public function test_home_workshop_spotlight_checkboxes_and_hero_faculty_dropdown_sync_live(): void
+    {
+        $this->seed(\Database\Seeders\WorkshopContentSeeder::class);
+
+        $homePage = CmsPage::where('slug', 'home')->firstOrFail();
+        $spotlightSec = CmsSection::where('page_id', $homePage->id)
+            ->where('section_type', 'workshop_spotlight')
+            ->firstOrFail();
+        $heroSec = CmsSection::where('page_id', $homePage->id)
+            ->where('section_type', 'hero')
+            ->firstOrFail();
+
+        $allWorkshops = \App\Models\Workshop::where('is_active', true)->orderBy('id')->get();
+        $this->assertGreaterThanOrEqual(2, $allWorkshops->count());
+        $chosenWorkshop = $allWorkshops->first();
+        $uncheckedWorkshop = $allWorkshops->last();
+
+        // 1. Open Workshop Spotlight edit screen -> checkboxes from Live Workshops appear
+        $editSpotlight = $this->actingAs($this->admin)
+            ->get("/admin/cms/pages/{$homePage->id}/sections/{$spotlightSec->id}/edit");
+        $editSpotlight->assertStatus(200);
+        $editSpotlight->assertSee('data[featured_workshop_ids][]', false);
+        $editSpotlight->assertSee($chosenWorkshop->title);
+
+        // 2. Check ONLY the first workshop -> syncs is_featured directly in workshops table
+        $this->actingAs($this->admin)
+            ->put("/admin/cms/pages/{$homePage->id}/sections/{$spotlightSec->id}", [
+                'name'         => $spotlightSec->name,
+                'section_key'  => $spotlightSec->section_key,
+                'section_type' => 'workshop_spotlight',
+                'title'        => $spotlightSec->title,
+                'sort_order'   => $spotlightSec->sort_order,
+                'is_active'    => '1',
+                'data'         => [
+                    'selection_mode'        => 'workshops',
+                    'featured_workshop_ids' => [$chosenWorkshop->id],
+                ],
+            ])
+            ->assertRedirect("/admin/cms/pages/{$homePage->id}/sections");
+
+        $this->assertTrue((bool) $chosenWorkshop->fresh()->is_featured);
+        $this->assertFalse((bool) $uncheckedWorkshop->fresh()->is_featured);
+
+        // 3. Select Ms. Amber in Hero Banner Spotlight Faculty dropdown -> syncs live on Home hero
+        $this->actingAs($this->admin)
+            ->put("/admin/cms/pages/{$homePage->id}/sections/{$heroSec->id}", [
+                'name'         => $heroSec->name,
+                'section_key'  => $heroSec->section_key,
+                'section_type' => 'hero',
+                'title'        => $heroSec->title,
+                'sort_order'   => $heroSec->sort_order,
+                'is_active'    => '1',
+                'data'         => [
+                    'highlight_phrase' => 'Live Interactive Workshops',
+                    'founder_anchor'   => 'ms-amber',
+                ],
+            ])
+            ->assertRedirect("/admin/cms/pages/{$homePage->id}/sections");
+
+        $homeRes = $this->get('/');
+        $homeRes->assertStatus(200);
+        $homeRes->assertSee("openFacultyModal('ms-amber')", false);
+        $homeRes->assertSee('Ms. Amber Arif');
+    }
 }

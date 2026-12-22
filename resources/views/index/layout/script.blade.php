@@ -309,9 +309,6 @@
               <span class="catalog-type-badge ${badgeClass}">
                 <i class="fa-solid ${typeIcon}"></i> ${w.type}
               </span>
-              <span class="catalog-seats-badge">
-                <i class="fa-solid fa-users me-1 text-warning"></i> ${w.seats}
-              </span>
             </div>
             <h4 class="catalog-card-title">
               <a href="${workshopDetailsBaseUrl}?id=${w.id}" class="catalog-card-title-link" title="Click to view full workshop details and syllabus">
@@ -459,7 +456,7 @@
     const name = document.getElementById("regName").value;
     const email = document.getElementById("regEmail").value;
     const phone = document.getElementById("regPhone").value;
-    const city = document.getElementById("regCity") ? document.getElementById("regCity").value : '';
+    const education = document.getElementById("regEducation") ? document.getElementById("regEducation").value : '';
     const password = document.getElementById("regPass").value;
 
     const btn = e.target.querySelector('button[type="submit"]');
@@ -476,7 +473,7 @@
         "X-CSRF-TOKEN": csrfToken,
         "Accept": "application/json"
       },
-      body: JSON.stringify({ name: name, email: email, phone: phone, city: city, password: password })
+      body: JSON.stringify({ name: name, email: email, phone: phone, education: education, password: password })
     })
     .then(async res => {
       const data = await res.json();
@@ -524,42 +521,50 @@
     }
   };
 
-  const facultyDossiers = {
-    syrrina: {
-      name: "Dr. Syrrina Ahsan Ali Haque",
-      role: "CEO &amp; Founder • Postdoc Fellow (USA)",
-      subtitle: "Visiting Professor &amp; Former Head DELL, Univ. of Lahore",
-      image: "{{ asset('index/assets/faculty_syrrina.jpg') }}",
-      bio: "Dr. Syrrina completed her postdoctoral fellowship at SUNY Buffalo (USA) and serves on the SPS Board of Governors. Her book manuscript Dialogue on Partition (Bloomsbury) won the NeMLA Book Award in Boston, USA. She has published widely in Routledge and Cambridge Scholars.",
-      link: "{{ route('faculty') }}#dr-syrrina"
-    },
-    amber: {
-      name: "Ms. Amber Arif",
-      role: "Head of ICT, STEM &amp; Assistive Tech • Canada",
-      subtitle: "Master’s in Computer Science • Assistive Technology Coach (Canada)",
-      image: "{{ asset('index/assets/faculty_amber.jpg') }}",
-      bio: "Former Head of Department & ICT Teacher at Lahore Grammar School (LGS). Certified Examiner & Moderator for Pearson Edexcel and Cambridge Assessment (UCLES) for O/A-Levels, guiding students to top regional and world distinctions.",
-      link: "{{ route('faculty') }}#ms-amber"
+  @php
+    $dynamicFacultyDossiers = [];
+    foreach (\App\Services\CmsService::getFacultyProfiles() as $fp) {
+        $anchorKey = $fp['anchor'] ?? \Illuminate\Support\Str::slug($fp['name'] ?? 'faculty');
+        $firstPara = trim((string) (preg_split('/\r\n\r\n|\n\n/', trim((string) ($fp['bio'] ?? '')))[0] ?? ''));
+        $entry = [
+            'name'     => $fp['name'] ?? '',
+            'role'     => $fp['role'] ?? '',
+            'subtitle' => $fp['position_heading'] ?? ($fp['affiliations'] ?? ''),
+            'image'    => cms_image($fp['image'] ?? null, 'index/assets/faculty_syrrina.jpg'),
+            'bio'      => \Illuminate\Support\Str::limit($firstPara, 340),
+            'link'     => route('faculty') . '#' . $anchorKey,
+        ];
+        $dynamicFacultyDossiers[$anchorKey] = $entry;
+        if (str_contains($anchorKey, 'syrrina')) {
+            $dynamicFacultyDossiers['syrrina'] = $entry;
+        }
+        if (str_contains($anchorKey, 'amber')) {
+            $dynamicFacultyDossiers['amber'] = $entry;
+        }
     }
-  };
+  @endphp
+  const facultyDossiers = @json($dynamicFacultyDossiers);
 
   window.openFacultyModal = function(id = 'syrrina') {
     const modal = document.getElementById("facultyModal");
     const body = document.getElementById("facultyModalBody");
-    const d = facultyDossiers[id] || facultyDossiers.syrrina;
+    const allKeys = Object.keys(facultyDossiers);
+    const d = facultyDossiers[id] || facultyDossiers.syrrina || (allKeys.length ? facultyDossiers[allKeys[0]] : null);
+    if (!d) return;
+    const esc = (str) => String(str || '').replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     if (body) {
       body.innerHTML = `
         <div class="d-flex align-items-center gap-3 mb-3">
-          <img src="${d.image}" alt="${d.name}" style="width: 72px; height: 90px; object-fit: cover; border-radius: 10px; border: 2px solid var(--icrw-sage);">
+          <img src="${esc(d.image)}" alt="${esc(d.name)}" style="width: 72px; height: 90px; object-fit: cover; border-radius: 10px; border: 2px solid var(--icrw-sage);">
           <div>
-            <h4 style="margin: 0; font-family: var(--font-serif); font-size: 1.25rem; color: var(--icrw-navy);">${d.name}</h4>
-            <span class="badge bg-success" style="font-size: 0.72rem; margin: 4px 0;">${d.role}</span>
-            <p style="margin: 0; font-size: 0.8rem; color: #64748b;">${d.subtitle}</p>
+            <h4 style="margin: 0; font-family: var(--font-serif); font-size: 1.25rem; color: var(--icrw-navy);">${esc(d.name)}</h4>
+            <span class="badge bg-success" style="font-size: 0.72rem; margin: 4px 0;">${esc(d.role)}</span>
+            <p style="margin: 0; font-size: 0.8rem; color: #64748b;">${esc(d.subtitle)}</p>
           </div>
         </div>
-        <p style="font-size: 0.88rem; color: #334155; line-height: 1.6; margin-bottom: 20px;">${d.bio}</p>
+        <p style="font-size: 0.88rem; color: #334155; line-height: 1.6; margin-bottom: 20px;">${esc(d.bio)}</p>
         <div class="d-flex justify-content-between align-items-center pt-3 border-top">
-          <a href="${d.link}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+          <a href="${esc(d.link)}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
             Read Full Faculty Profile &amp; Books &rarr;
           </a>
           <button class="btn btn-dark btn-sm rounded-pill px-4" onclick="closeFacultyModal()">Close</button>
@@ -693,6 +698,4 @@
     }
   });
 </script>
-
-@stack('scripts')
 

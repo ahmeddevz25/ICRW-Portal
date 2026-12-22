@@ -169,27 +169,28 @@
             </div>
           </div>
 
+          @php $heroFaculty = \App\Services\CmsService::resolveHeroFaculty($heroSec ?? null); @endphp
           <div class="col-lg-5">
             <div class="hero-image-showcase">
               <!-- Interactive 3D Frame with Client Founder Photo -->
               <div class="hero-image-frame" id="heroInteractiveFrame">
 
                 <!-- Floating Top Founder Badge -->
-                <div class="hero-floating-top-badge" onclick="openFacultyModal('syrrina')" title="Click to view Founder's Credentials &amp; Published Works">
+                <div class="hero-floating-top-badge" onclick="openFacultyModal('{{ $heroFaculty['anchor'] }}')" title="Click to view Founder's Credentials &amp; Published Works">
                   <i class="fa-solid fa-graduation-cap text-warning fs-6"></i>
                   <div class="founder-badge-info">
-                    <span class="founder-badge-title">{{ $heroSec?->dataGet('founder_name', 'Dr. Syrrina Ahsan Ali Haque') }}</span>
-                    <span class="founder-badge-role">{{ $heroSec?->dataGet('founder_role', 'CEO & Founder • Postdoc Fellow (USA)') }}</span>
+                    <span class="founder-badge-title">{{ $heroFaculty['name'] }}</span>
+                    <span class="founder-badge-role">{{ $heroFaculty['role'] }}</span>
                   </div>
                   <i class="fa-solid fa-arrow-up-right-from-square ms-2 text-warning" style="font-size: 0.72rem;"></i>
                 </div>
 
-                <div class="hero-image-inner" onclick="openFacultyModal('syrrina')" style="cursor: pointer;" title="Click to view Academic Dossier">
+                <div class="hero-image-inner" onclick="openFacultyModal('{{ $heroFaculty['anchor'] }}')" style="cursor: pointer;" title="Click to view Academic Dossier">
                   <img src="{{ $heroPhoto }}" alt="{{ $heroPhotoAlt }}" class="hero-main-photo" fetchpriority="high">
                 </div>
 
                 <!-- Floating Bottom Award Card -->
-                <div class="hero-floating-bottom-card" onclick="openFacultyModal('syrrina')" title="Click to view Award Details &amp; Publications">
+                <div class="hero-floating-bottom-card" onclick="openFacultyModal('{{ $heroFaculty['anchor'] }}')" title="Click to view Award Details &amp; Publications">
                   <div class="floating-bottom-header">
                     <span class="floating-live-badge"><span class="badge-dot-amber"></span> {{ $heroSec?->badge_text ?: 'International Acclaim' }}</span>
                     <span class="badge-accreditation"><i class="fa-solid fa-award text-warning"></i> {{ $heroSec?->dataGet('award_badge', 'Winner') }}</span>
@@ -498,31 +499,23 @@
                   @endforeach
                 </div>
 
-                <!-- Live Schedule & Limited Seats Progress Box -->
+                <!-- Live Schedule Box -->
                 <div class="spotlight-schedule-box mb-3">
                   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="spotlight-schedule-time" id="swSchedule">
                       <i class="fa-regular fa-calendar-check text-warning me-2"></i>
                       {{ $firstWs['schedule'] ?? '' }}
                     </div>
-                    <div class="spotlight-seats-info">
-                      <i class="fa-solid fa-user-group text-primary me-1"></i>
-                      <strong id="swSeatsText">{{ $firstWs['seats'] ?? '' }}</strong>
-                    </div>
-                  </div>
-                  <!-- Mini Progress Bar -->
-                  <div class="spotlight-progress-wrap mt-2">
-                    <div class="spotlight-progress-bar" id="swSeatBar" style="width: {{ $firstWs['seatPercent'] ?? '70%' }};"></div>
                   </div>
                 </div>
 
                 <!-- CTA Row -->
                 <div class="spotlight-actions-row d-flex align-items-center flex-wrap gap-2">
                   @if(!empty($firstWs['is_enrolled']))
-                    <a href="{{ route('student.dashboard') }}" class="btn-spotlight-whatsapp btn-spotlight-register" id="swRegBtn" style="background: #059669; border-color: #059669; text-decoration: none;">
+                    <button type="button" onclick="window.location.href='{{ route('student.dashboard') }}'" class="btn-spotlight-whatsapp btn-spotlight-register" id="swRegBtn" style="background: #059669; border-color: #059669;">
                       <i class="fa-solid fa-circle-check fs-5"></i>
                       <span>Already Enrolled • View in Dashboard</span>
-                    </a>
+                    </button>
                   @else
                     <button type="button" onclick="joinActiveSpotlightWorkshop()" class="btn-spotlight-whatsapp btn-spotlight-register" id="swRegBtn">
                       <i class="fa-solid fa-graduation-cap fs-5"></i>
@@ -579,9 +572,9 @@
           </p>
         </div>
 
-        <!-- Faculty Grid -->
+        <!-- Faculty Grid (Dynamically synced from Master Faculty Profiles based on checked selections) -->
         @php
-            $facultyMembers = ($facultySec?->dataGet('members')) ?: [];
+            $facultyMembers = \App\Services\CmsService::resolveHomeFacultyMembers($facultySec ?? null);
             $facultyPageActive = cms_page_active('faculty');
         @endphp
         <div class="row g-4 align-items-stretch">
@@ -943,10 +936,6 @@
           if (schedEl) schedEl.innerHTML = '<i class="fa-regular fa-calendar-check text-warning me-2"></i>' + (data.schedule || '');
           const durEl = document.getElementById('swDuration');
           if (durEl) durEl.innerHTML = '<i class="fa-regular fa-clock text-info me-2"></i>' + (data.duration || '');
-          const seatsEl = document.getElementById('swSeatsText');
-          if (seatsEl) seatsEl.innerText = data.seats || '';
-          const barEl = document.getElementById('swSeatBar');
-          if (barEl) barEl.style.width = data.seatPercent || '70%';
 
           const takeawaysContainer = document.getElementById('swTakeawaysContainer');
           if (takeawaysContainer) {
@@ -975,10 +964,12 @@
                 window.location.href = "{{ route('student.dashboard') }}";
               };
             } else {
+              regBtn.removeAttribute('href');
               regBtn.style.background = '';
               regBtn.style.borderColor = '';
               regBtn.innerHTML = '<i class="fa-solid fa-graduation-cap fs-5"></i> <span>{{ $workshopSec?->button_text ?: "Register for Workshop" }}</span>';
-              regBtn.onclick = function() {
+              regBtn.onclick = function(e) {
+                if (e) e.preventDefault();
                 joinActiveSpotlightWorkshop();
               };
             }
@@ -1251,11 +1242,23 @@
         }, remaining);
       }
 
-      if (document.readyState === 'complete') {
+      // If returning to Home via SPA navigation, preloader is already gone -> reveal hero immediately
+      if (!preloader || preloader.style.display === 'none' || preloader.classList.contains('loaded')) {
+        document.documentElement.classList.remove('is-loading');
+        isPreloaderComplete = true;
+        triggerHeroIn();
+      } else if (document.readyState === 'complete') {
         hidePreloader();
       } else {
         window.addEventListener('load', hidePreloader);
         setTimeout(hidePreloader, 2200);
+      }
+
+      if (typeof window.icrwSpaRegisterCleanup === 'function') {
+        window.icrwSpaRegisterCleanup(function () {
+          if (typeof window.resetHeroTypewriter === 'function') window.resetHeroTypewriter();
+          if (typeof stopSpotlightAutoPlay === 'function') stopSpotlightAutoPlay();
+        });
       }
 
       setTimeout(function () {

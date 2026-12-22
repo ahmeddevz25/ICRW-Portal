@@ -432,10 +432,6 @@
           <span id="wsMetaSchedule">Tuesday • 7:00 PM PKT</span>
         </div>
         <div class="ws-meta-item">
-          <i class="fa-solid fa-users"></i>
-          <span id="wsMetaSeats">Limited to 20 Seats</span>
-        </div>
-        <div class="ws-meta-item">
           <i class="fa-solid fa-video"></i>
           <span>Interactive Zoom Studio</span>
         </div>

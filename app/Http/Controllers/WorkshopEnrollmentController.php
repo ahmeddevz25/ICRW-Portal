@@ -88,23 +88,37 @@ class WorkshopEnrollmentController extends Controller
             'workshop_id'    => ['required', 'exists:workshops,id'],
             'student_name'   => ['required', 'string', 'max:255'],
             'student_email'  => ['required', 'email', 'max:255'],
-            'student_phone'  => ['required', 'string', 'max:30'],
-            'student_city'   => ['nullable', 'string', 'max:255'],
-            'payment_method' => ['nullable', 'string', 'in:bank_transfer,easypaisa,jazzcash,cash,manual,pending'],
+            'student_phone'     => ['required', 'string', 'max:30'],
+            'student_education' => ['nullable', 'string', 'max:255'],
+            'student_city'      => ['nullable', 'string', 'max:255'],
+            'payment_method'    => ['nullable', 'string', 'in:bank_transfer,easypaisa,jazzcash,cash,manual,pending'],
             'transaction_id' => ['nullable', 'string', 'max:100'],
             'payment_proof'  => ['nullable', 'file', 'mimes:jpeg,png,jpg,pdf', 'max:5120'], // 5MB max
         ]);
 
         $workshop = Workshop::with('category')->where('is_active', true)->findOrFail($validated['workshop_id']);
 
-        if ($workshop->is_sold_out) {
+        $studentEmail = strtolower(trim($validated['student_email']));
+
+        // Guard: Block deactivated / inactive student accounts from enrolling
+        if (Auth::check() && !Auth::user()->is_active) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
             return response()->json([
                 'success' => false,
-                'message' => "We apologize, but all seats for '{$workshop->title}' are currently booked. Please contact admissions for upcoming cohort dates.",
-            ], 422);
+                'message' => 'Your student account has been deactivated by the administration. Please contact the Admissions Desk for assistance.',
+            ], 403);
         }
 
-        $studentEmail = strtolower(trim($validated['student_email']));
+        $accountCheck = User::whereRaw('LOWER(email) = ?', [$studentEmail])->first();
+        if ($accountCheck && !$accountCheck->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your student account has been deactivated by the administration. Please contact the Admissions Desk for assistance.',
+            ], 403);
+        }
 
         // Guard: Prevent duplicate registration for already registered student (case-insensitive)
         $existingRegistration = WorkshopRegistration::where('workshop_id', $workshop->id)
@@ -160,12 +174,13 @@ class WorkshopEnrollmentController extends Controller
             );
             $user->roles()->syncWithoutDetaching([$studentRole->id]);
 
-            // Fill missing phone/city if provided
+            // Fill missing phone/education if provided
+            $submittedEducation = trim((string) ($validated['student_education'] ?? $validated['student_city'] ?? ''));
             if (empty($user->phone) && !empty($validated['student_phone'])) {
                 $user->phone = trim($validated['student_phone']);
             }
-            if (empty($user->city) && !empty($validated['student_city'])) {
-                $user->city = trim($validated['student_city']);
+            if (empty($user->education) && $submittedEducation !== '') {
+                $user->education = $submittedEducation;
             }
             $user->save();
         } else {
@@ -180,11 +195,12 @@ class WorkshopEnrollmentController extends Controller
                 }
                 $plainPassword = $firstName . rand(100, 999);
 
+                $submittedEducation = trim((string) ($validated['student_education'] ?? $validated['student_city'] ?? ''));
                 $userData = [
                     'name'          => trim($validated['student_name']),
                     'email'         => $studentEmail,
                     'phone'         => trim($validated['student_phone']),
-                    'city'          => !empty($validated['student_city']) ? trim($validated['student_city']) : null,
+                    'education'     => $submittedEducation !== '' ? $submittedEducation : null,
                     'password'      => Hash::make($plainPassword),
                     'is_active'     => true,
                     'last_login_at' => now(),
@@ -225,13 +241,14 @@ class WorkshopEnrollmentController extends Controller
         }
 
         // Create Registration Record (always normalized lowercase email)
+        $finalEducation = trim((string) ($validated['student_education'] ?? $validated['student_city'] ?? ''));
         $registration = WorkshopRegistration::create([
             'user_id'           => $studentUserId,
             'workshop_id'       => $workshop->id,
             'student_name'      => trim($validated['student_name']),
             'student_email'     => $studentEmail,
             'student_phone'     => trim($validated['student_phone']),
-            'student_city'      => !empty($validated['student_city']) ? trim($validated['student_city']) : null,
+            'student_education' => $finalEducation !== '' ? $finalEducation : null,
             'payment_method'    => $validated['payment_method'] ?? 'bank_transfer',
             'payment_amount'    => $workshop->fee,
             'transaction_id'    => $validated['transaction_id'] ?? null,

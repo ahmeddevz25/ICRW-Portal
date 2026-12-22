@@ -73,7 +73,7 @@ class WorkshopRegistrationController extends Controller
                             <a href="https://wa.me/' . preg_replace('/[^0-9]/', '', $reg->student_phone) . '" target="_blank" class="text-muted text-decoration-none">
                                 <i class="bx bxl-whatsapp me-0.5 text-success"></i>' . e($reg->student_phone) . '
                             </a>
-                            ' . ($reg->student_city ? ' • ' . e($reg->student_city) : '') . '
+                            ' . ($reg->student_education ? ' • ' . e($reg->student_education) : '') . '
                         </div>
                     </div>';
 
@@ -306,7 +306,7 @@ class WorkshopRegistrationController extends Controller
                 'Student Name',
                 'Email',
                 'WhatsApp / Phone',
-                'Address',
+                'Education',
                 'Workshop Title',
                 'Workshop Code',
                 'Payment Method',
@@ -324,7 +324,7 @@ class WorkshopRegistrationController extends Controller
                     $r->student_name,
                     $r->student_email,
                     $r->student_phone,
-                    $r->student_city,
+                    $r->student_education,
                     $r->workshop->title ?? 'N/A',
                     $r->workshop->code ?? 'N/A',
                     $r->payment_method,

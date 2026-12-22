@@ -699,4 +699,7 @@
         </style>
     <!-- Ultra-Premium Luxury Theme -->
     <link rel="stylesheet" href="{{ asset('admin/assets/css/breakzone-luxury-theme.css') }}?v=2.0" />
+    <meta name="icrw-spa-styles-start" content="1" />
+    @stack('styles')
+    <meta name="icrw-spa-styles-end" content="1" />
 </head>

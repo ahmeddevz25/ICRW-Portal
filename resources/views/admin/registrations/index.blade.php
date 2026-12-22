@@ -169,7 +169,7 @@
                             <div class="small mb-1"><strong>Name:</strong> <span id="dtlStudentName">-</span></div>
                             <div class="small mb-1"><strong>Email:</strong> <span id="dtlStudentEmail">-</span></div>
                             <div class="small mb-1"><strong>WhatsApp:</strong> <span id="dtlStudentPhone">-</span></div>
-                            <div class="small mb-1"><strong>Address:</strong> <span id="dtlStudentCity">-</span></div>
+                            <div class="small mb-1"><strong>Education:</strong> <span id="dtlStudentEducation">-</span></div>
                             <div class="small mb-0"><strong>Registered On:</strong> <span id="dtlRegisteredAt">-</span></div>
                         </div>
                     </div>
@@ -311,7 +311,7 @@ $(document).ready(function() {
                 $('#dtlStudentName').text(reg.student_name);
                 $('#dtlStudentEmail').text(reg.student_email);
                 $('#dtlStudentPhone').text(reg.student_phone);
-                $('#dtlStudentCity').text(reg.student_city || 'Not Provided');
+                $('#dtlStudentEducation').text(reg.student_education || 'Not Provided');
                 $('#dtlRegisteredAt').text(new Date(reg.created_at).toLocaleString());
 
                 $('#dtlWorkshopTitle').text(reg.workshop ? reg.workshop.title : 'Deleted Workshop');

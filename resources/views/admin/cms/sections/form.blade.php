@@ -109,19 +109,60 @@
 
                                     {{-- PANEL: HERO --}}
                                     <div class="type-panel" data-type="hero">
+                                        @php
+                                            $heroProfiles = $masterFacultyProfiles ?? [];
+                                            $savedHeroAnchor = $data['founder_anchor'] ?? '';
+                                            if ($savedHeroAnchor === '' && !empty($data['founder_name'])) {
+                                                foreach ($heroProfiles as $hp) {
+                                                    if (strtolower($hp['name']) === strtolower($data['founder_name'])) {
+                                                        $savedHeroAnchor = $hp['anchor'];
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        @endphp
                                         <div class="row g-3">
                                             <div class="col-12">
                                                 <label class="form-label fw-semibold">Highlighted Phrase (Typewriter Gold Accent)</label>
                                                 <input type="text" name="data[highlight_phrase]" class="form-control" value="{{ $data['highlight_phrase'] ?? '' }}" placeholder="e.g. Live Interactive Workshops">
                                                 <small class="text-muted">Any exact phrase inside the Main Heading that should be highlighted in gold.</small>
                                             </div>
+                                            <div class="col-12">
+                                                <div class="p-3 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                                        <label class="form-label fw-bold text-dark mb-0 small">
+                                                            <i class="bx bx-user-check text-primary me-1"></i>
+                                                            Spotlight Faculty Member (Synced from Faculty Directory)
+                                                        </label>
+                                                        @if(!empty($facultyProfilesSection) && $facultyProfilesSection->page)
+                                                            <a href="{{ route('cms.sections.edit', [$facultyProfilesSection->page->id, $facultyProfilesSection->id]) }}" class="btn btn-xs btn-outline-primary">
+                                                                <i class="bx bx-edit-alt me-1"></i> Manage Faculty
+                                                            </a>
+                                                        @endif
+                                                    </div>
+                                                    <select name="data[founder_anchor]" id="heroFounderSelect" class="form-select form-select-sm mb-2">
+                                                        <option value="custom" {{ $savedHeroAnchor === 'custom' || $savedHeroAnchor === '' ? 'selected' : '' }}>-- Custom / Manual Entry --</option>
+                                                        @foreach($heroProfiles as $hp)
+                                                            <option value="{{ $hp['anchor'] }}"
+                                                                data-name="{{ $hp['name'] }}"
+                                                                data-role="{{ $hp['role'] ?? '' }}"
+                                                                {{ $savedHeroAnchor === $hp['anchor'] ? 'selected' : '' }}>
+                                                                {{ $hp['name'] }} — {{ $hp['role'] ?? 'Faculty' }}
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                    <small class="text-muted d-block" style="font-size: 11.5px;">
+                                                        Selecting a faculty member automatically keeps the Hero badge name, role, and dossier popup in sync whenever you update their profile on the Faculty page.
+                                                    </small>
+                                                </div>
+                                            </div>
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">Floating Founder Card — Name</label>
-                                                <input type="text" name="data[founder_name]" class="form-control" value="{{ $data['founder_name'] ?? '' }}">
+                                                <input type="text" name="data[founder_name]" id="heroFounderName" class="form-control" value="{{ $data['founder_name'] ?? '' }}">
                                             </div>
                                             <div class="col-md-6">
                                                 <label class="form-label fw-semibold">Floating Founder Card — Role</label>
-                                                <input type="text" name="data[founder_role]" class="form-control" value="{{ $data['founder_role'] ?? '' }}">
+                                                <input type="text" name="data[founder_role]" id="heroFounderRole" class="form-control" value="{{ $data['founder_role'] ?? '' }}">
                                             </div>
                                             <div class="col-md-4">
                                                 <label class="form-label fw-semibold">Award Badge Label</label>
@@ -140,12 +181,14 @@
 
                                     {{-- PANEL: ACADEMIC STREAMS --}}
                                     <div class="type-panel" data-type="academic_streams">
+                                        @php $streamsList = $academicStreams ?? collect(); @endphp
                                         <div class="d-flex justify-content-between align-items-center mb-3">
-                                            <span class="small text-muted">Manage the academic stream circles (Title, Icon, Image &amp; SEO Alt Text).</span>
+                                            <span class="small text-muted">Link each stream circle to an official Academic Stream so catalog &amp; workshops open accurately.</span>
                                             <button type="button" class="btn btn-sm btn-outline-primary" id="addStreamBtn"><i class="bx bx-plus"></i> Add Stream</button>
                                         </div>
                                         <div id="streamsContainer" class="d-flex flex-column gap-3">
                                             @foreach(($data['items'] ?? []) as $i => $item)
+                                                @php $curKey = $item['key'] ?? ''; @endphp
                                                 <div class="p-3 border rounded-3 bg-light repeater-row">
                                                     <div class="d-flex justify-content-between align-items-center mb-2">
                                                         <strong class="small text-primary">Stream #{{ $i + 1 }}</strong>
@@ -153,18 +196,28 @@
                                                     </div>
                                                     <div class="row g-2">
                                                         <div class="col-md-4">
-                                                            <label class="form-label small fw-semibold">Stream Key</label>
-                                                            <input type="text" name="data[items][{{ $i }}][key]" class="form-control form-control-sm" value="{{ $item['key'] ?? '' }}" placeholder="creative">
+                                                            <label class="form-label small fw-semibold">Academic Stream</label>
+                                                            <select name="data[items][{{ $i }}][key]" class="form-select form-select-sm stream-key-select">
+                                                                <option value="">-- Select Stream --</option>
+                                                                @foreach($streamsList as $stCat)
+                                                                    <option value="{{ $stCat->slug }}" data-name="{{ $stCat->name }}" {{ $curKey === $stCat->slug ? 'selected' : '' }}>
+                                                                        {{ $stCat->name }} ({{ $stCat->slug }})
+                                                                    </option>
+                                                                @endforeach
+                                                                @if($curKey && !$streamsList->contains('slug', $curKey))
+                                                                    <option value="{{ $curKey }}" selected>{{ $curKey }}</option>
+                                                                @endif
+                                                            </select>
                                                         </div>
                                                         <div class="col-md-8">
-                                                            <label class="form-label small fw-semibold">Stream Title</label>
-                                                            <input type="text" name="data[items][{{ $i }}][title]" class="form-control form-control-sm" value="{{ $item['title'] ?? '' }}">
+                                                            <label class="form-label small fw-semibold">Stream Display Title</label>
+                                                            <input type="text" name="data[items][{{ $i }}][title]" class="form-control form-control-sm stream-title-input" value="{{ $item['title'] ?? '' }}">
                                                         </div>
                                                         <div class="col-md-4">
                                                             <label class="form-label small fw-semibold">FontAwesome Icon</label>
                                                             <input type="text" name="data[items][{{ $i }}][icon]" class="form-control form-control-sm" value="{{ $item['icon'] ?? 'fa-solid fa-feather-pointed' }}">
-                                                            <input type="hidden" name="data[items][{{ $i }}][icon_class]" value="{{ $item['icon_class'] ?? 'stream-icon-creative' }}">
-                                                            <input type="hidden" name="data[items][{{ $i }}][pill_class]" value="{{ $item['pill_class'] ?? 'stream-pill-creative' }}">
+                                                            <input type="hidden" name="data[items][{{ $i }}][icon_class]" class="stream-icon-class-input" value="{{ $item['icon_class'] ?? 'stream-icon-creative' }}">
+                                                            <input type="hidden" name="data[items][{{ $i }}][pill_class]" class="stream-pill-class-input" value="{{ $item['pill_class'] ?? 'stream-pill-creative' }}">
                                                         </div>
                                                         <div class="col-md-4">
                                                             <label class="form-label small fw-semibold">Replace Image</label>
@@ -214,146 +267,231 @@
                                         </div>
                                     </div>
 
-                                    {{-- PANEL: WORKSHOP SPOTLIGHT --}}
+                                    {{-- PANEL: WORKSHOP SPOTLIGHT — CHECKBOX PICKER FROM LIVE WORKSHOPS --}}
                                     <div class="type-panel" data-type="workshop_spotlight">
-                                        @php $workshops = $data['workshops'] ?? []; @endphp
-                                        <div class="accordion" id="wsAccordion">
-                                            @foreach(['creative' => 'Creative Writing', 'academic' => 'Academic & Research', 'professional' => 'Professional & Digital'] as $sKey => $sLabel)
-                                                @php $ws = $workshops[$sKey] ?? ['tab_label' => $sLabel]; @endphp
-                                                <div class="accordion-item border mb-2 rounded">
-                                                    <h2 class="accordion-header">
-                                                        <button class="accordion-button {{ $loop->first ? '' : 'collapsed' }} fw-bold py-2" type="button" data-bs-toggle="collapse" data-bs-target="#ws_{{ $sKey }}">
-                                                            Track: {{ $ws['tab_label'] ?? $sLabel }} — {{ $ws['title'] ?? 'Configure Workshop' }}
-                                                        </button>
-                                                    </h2>
-                                                    <div id="ws_{{ $sKey }}" class="accordion-collapse collapse {{ $loop->first ? 'show' : '' }}" data-bs-parent="#wsAccordion">
-                                                        <div class="accordion-body">
-                                                            <div class="row g-2">
-                                                                <div class="col-md-4">
-                                                                    <label class="form-label small fw-semibold">Tab Label</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][tab_label]" class="form-control form-control-sm" value="{{ $ws['tab_label'] ?? $sLabel }}">
+                                        @php
+                                            $allLiveWorkshops = $liveWorkshops ?? collect();
+                                            $featuredCount = $allLiveWorkshops->where('is_featured', true)->count();
+                                        @endphp
+
+                                        <input type="hidden" name="data[selection_mode]" value="workshops">
+
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                            <div>
+                                                <div class="fw-bold text-dark small">
+                                                    <i class="bx bx-calendar-star text-primary me-1"></i>
+                                                    Select Live Workshops to Feature on Home Page Spotlight
+                                                </div>
+                                                <span class="text-muted" style="font-size: 12px;">
+                                                    All details (schedule, fee, instructor, Zoom link) sync automatically from <strong>Live Workshops (Zoom)</strong>. Selecting 2+ in the same stream enables a carousel.
+                                                </span>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <span class="badge bg-label-primary fw-bold" id="wsSelectedCountBadge">
+                                                    {{ $featuredCount }} of {{ $allLiveWorkshops->count() }} Featured
+                                                </span>
+                                                <button type="button" class="btn btn-xs btn-outline-primary" id="selectAllWsBtn">Select All</button>
+                                                <button type="button" class="btn btn-xs btn-outline-secondary" id="clearAllWsBtn">Clear</button>
+                                                <a href="{{ route('workshops.index') }}" class="btn btn-xs btn-primary">
+                                                    <i class="bx bx-calendar-plus me-1"></i> Manage Live Workshops
+                                                </a>
+                                            </div>
+                                        </div>
+
+                                        @if($allLiveWorkshops->isEmpty())
+                                            <div class="alert alert-warning border-0 rounded-3 mb-0 small">
+                                                <i class="bx bx-info-circle me-1"></i>
+                                                No active Live Workshops found yet. Add workshops under <strong>Live Workshops (Zoom)</strong> first, and they will appear here automatically as selectable checkboxes.
+                                            </div>
+                                        @else
+                                            <style>
+                                                .ws-pick-card {
+                                                    display: flex;
+                                                    align-items: flex-start;
+                                                    gap: 12px;
+                                                    padding: 13px 14px;
+                                                    border: 1.5px solid #e2e8f0;
+                                                    border-radius: 12px;
+                                                    background: #ffffff;
+                                                    cursor: pointer;
+                                                    transition: all 0.18s ease;
+                                                    height: 100%;
+                                                }
+                                                .ws-pick-card:hover {
+                                                    border-color: #94a3b8;
+                                                    background: #f8fafc;
+                                                }
+                                                .ws-pick-card.is-selected {
+                                                    border-color: #092145;
+                                                    background: #f0f7ff;
+                                                    box-shadow: 0 4px 12px rgba(9, 33, 69, 0.08);
+                                                }
+                                                .ws-pick-card input[type="checkbox"] {
+                                                    width: 18px;
+                                                    height: 18px;
+                                                    margin-top: 2px;
+                                                    cursor: pointer;
+                                                    flex-shrink: 0;
+                                                }
+                                            </style>
+                                            <div class="row g-3" id="workshopSpotlightGrid">
+                                                @foreach($allLiveWorkshops as $lw)
+                                                    @php $isFeaturedWs = (bool) $lw->is_featured; @endphp
+                                                    <div class="col-md-6">
+                                                        <label class="ws-pick-card {{ $isFeaturedWs ? 'is-selected' : '' }}">
+                                                            <input type="checkbox"
+                                                                class="form-check-input ws-pick-checkbox"
+                                                                name="data[featured_workshop_ids][]"
+                                                                value="{{ $lw->id }}"
+                                                                {{ $isFeaturedWs ? 'checked' : '' }}>
+                                                            <div class="flex-grow-1 min-w-0">
+                                                                <div class="d-flex flex-wrap align-items-center gap-1.5 mb-1">
+                                                                    <span class="badge bg-label-primary" style="font-size: 10px;">{{ $lw->category->name ?? 'Stream' }}</span>
+                                                                    <span class="badge bg-label-secondary font-monospace" style="font-size: 10px;">{{ $lw->code }}</span>
                                                                 </div>
-                                                                <div class="col-md-4">
-                                                                    <label class="form-label small fw-semibold">Track Pill Tag</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][trackTag]" class="form-control form-control-sm" value="{{ $ws['trackTag'] ?? '' }}">
+                                                                <div class="fw-bold text-dark" style="font-size: 13.5px; line-height: 1.3;">{{ $lw->title }}</div>
+                                                                <div class="text-muted mt-1" style="font-size: 11.5px;">
+                                                                    <i class="bx bx-user me-0.5"></i> {{ $lw->instructor_name ?: ($lw->creator->name ?? 'Faculty') }}
+                                                                    &bull; <i class="bx bx-time-five me-0.5"></i> {{ $lw->schedule_time }}
                                                                 </div>
-                                                                <div class="col-md-4">
-                                                                    <label class="form-label small fw-semibold">Duration</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][duration]" class="form-control form-control-sm" value="{{ $ws['duration'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-12">
-                                                                    <label class="form-label small fw-semibold">Workshop Title</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][title]" class="form-control form-control-sm" value="{{ $ws['title'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-12">
-                                                                    <label class="form-label small fw-semibold">Description</label>
-                                                                    <textarea name="data[workshops][{{ $sKey }}][desc]" class="form-control form-control-sm" rows="2">{{ $ws['desc'] ?? '' }}</textarea>
-                                                                </div>
-                                                                <div class="col-md-5">
-                                                                    <label class="form-label small fw-semibold">Schedule</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][schedule]" class="form-control form-control-sm" value="{{ $ws['schedule'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-md-4">
-                                                                    <label class="form-label small fw-semibold">Seats Status</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][seats]" class="form-control form-control-sm" value="{{ $ws['seats'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-md-3">
-                                                                    <label class="form-label small fw-semibold">Progress %</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][seatPercent]" class="form-control form-control-sm" value="{{ $ws['seatPercent'] ?? '70%' }}">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label small fw-semibold">Takeaway 1</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][p1]" class="form-control form-control-sm" value="{{ $ws['p1'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label small fw-semibold">Takeaway 2</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][p2]" class="form-control form-control-sm" value="{{ $ws['p2'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label small fw-semibold">Takeaway 3</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][p3]" class="form-control form-control-sm" value="{{ $ws['p3'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label small fw-semibold">Takeaway 4</label>
-                                                                    <input type="text" name="data[workshops][{{ $sKey }}][p4]" class="form-control form-control-sm" value="{{ $ws['p4'] ?? '' }}">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label small fw-semibold">Poster Image</label>
-                                                                    <input type="file" name="data_files[workshops][{{ $sKey }}][img]" class="form-control form-control-sm" accept="image/*">
-                                                                    <input type="hidden" name="data[workshops][{{ $sKey }}][existing_image]" value="{{ $ws['img'] ?? '' }}">
-                                                                    <input type="hidden" name="data[workshops][{{ $sKey }}][badge]" value="{{ $ws['badge'] ?? '' }}">
-                                                                    <input type="hidden" name="data[workshops][{{ $sKey }}][badgeClass]" value="{{ $ws['badgeClass'] ?? ('stream-pill-' . $sKey) }}">
-                                                                </div>
-                                                                <div class="col-md-6 d-flex align-items-end">
-                                                                    @if(!empty($ws['img']))
-                                                                        <img src="{{ cms_image($ws['img']) }}" alt="" class="rounded border" style="height: 48px; object-fit: cover;">
-                                                                    @endif
+                                                                <div class="text-success fw-semibold mt-1" style="font-size: 11.5px;">
+                                                                    PKR {{ number_format($lw->fee, 0) }} &bull; {{ $lw->enrolled_count }} Enrolled
                                                                 </div>
                                                             </div>
-                                                        </div>
+                                                        </label>
                                                     </div>
-                                                </div>
-                                            @endforeach
-                                        </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                     </div>
 
-                                    {{-- PANEL: FACULTY SHOWCASE (HOME) --}}
+                                    {{-- PANEL: FACULTY SHOWCASE (HOME) — CHECKBOX PICKER FROM MASTER FACULTY DIRECTORY --}}
                                     <div class="type-panel" data-type="faculty_showcase">
-                                        <div class="d-flex justify-content-between align-items-center mb-3">
-                                            <span class="small text-muted">Faculty summary cards shown on the Home page.</span>
-                                            <button type="button" class="btn btn-sm btn-outline-primary" id="addFacultyMemberBtn"><i class="bx bx-plus"></i> Add Faculty Card</button>
-                                        </div>
-                                        <div id="facultyMembersContainer" class="d-flex flex-column gap-3">
-                                            @foreach(($data['members'] ?? []) as $i => $m)
-                                                <div class="p-3 border rounded-3 bg-light repeater-row">
-                                                    <div class="d-flex justify-content-between mb-2">
-                                                        <strong class="small text-primary">Faculty Member #{{ $i + 1 }}</strong>
-                                                        <button type="button" class="btn btn-sm btn-link text-danger p-0 remove-row-btn"><i class="bx bx-trash"></i> Remove</button>
-                                                    </div>
-                                                    <div class="row g-2">
-                                                        <div class="col-md-5">
-                                                            <label class="form-label small fw-semibold">Full Name</label>
-                                                            <input type="text" name="data[members][{{ $i }}][name]" class="form-control form-control-sm" value="{{ $m['name'] ?? '' }}">
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label small fw-semibold">Role Badge</label>
-                                                            <input type="text" name="data[members][{{ $i }}][role]" class="form-control form-control-sm" value="{{ $m['role'] ?? '' }}">
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label small fw-semibold">Profile Anchor</label>
-                                                            <input type="text" name="data[members][{{ $i }}][anchor]" class="form-control form-control-sm" value="{{ $m['anchor'] ?? '' }}" placeholder="dr-syrrina">
-                                                        </div>
-                                                        <div class="col-12">
-                                                            <label class="form-label small fw-semibold">Institutional Affiliation</label>
-                                                            <input type="text" name="data[members][{{ $i }}][affiliation]" class="form-control form-control-sm" value="{{ $m['affiliation'] ?? '' }}">
-                                                        </div>
-                                                        <div class="col-12">
-                                                            <label class="form-label small fw-semibold">Quote / Statement</label>
-                                                            <textarea name="data[members][{{ $i }}][quote]" class="form-control form-control-sm" rows="2">{{ $m['quote'] ?? '' }}</textarea>
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <label class="form-label small fw-semibold">Highlights (Comma Separated)</label>
-                                                            <input type="text" name="data[members][{{ $i }}][highlights_text]" class="form-control form-control-sm" value="{{ is_array($m['highlights'] ?? null) ? implode(', ', $m['highlights']) : ($m['highlights_text'] ?? '') }}">
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label small fw-semibold">Photo</label>
-                                                            <input type="file" name="data_files[members][{{ $i }}][image]" class="form-control form-control-sm" accept="image/*">
-                                                            <input type="hidden" name="data[members][{{ $i }}][existing_image]" value="{{ $m['image'] ?? '' }}">
-                                                        </div>
-                                                        <div class="col-md-3">
-                                                            <label class="form-label small fw-semibold">Photo Alt (SEO)</label>
-                                                            <input type="text" name="data[members][{{ $i }}][image_alt]" class="form-control form-control-sm" value="{{ $m['image_alt'] ?? '' }}">
-                                                        </div>
-                                                    </div>
+                                        @php
+                                            $allMasterFaculty = $masterFacultyProfiles ?? [];
+                                            if (array_key_exists('selected_faculty_anchors', $data)) {
+                                                $checkedAnchors = is_array($data['selected_faculty_anchors']) ? $data['selected_faculty_anchors'] : [];
+                                            } elseif (!empty($data['members']) && is_array($data['members'])) {
+                                                $checkedAnchors = array_values(array_filter(array_map(
+                                                    fn($m) => !empty($m['anchor']) ? $m['anchor'] : \Illuminate\Support\Str::slug($m['name'] ?? ''),
+                                                    $data['members']
+                                                )));
+                                            } else {
+                                                $checkedAnchors = array_column($allMasterFaculty, 'anchor');
+                                            }
+                                        @endphp
+
+                                        <input type="hidden" name="data[selection_mode]" value="directory">
+
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                            <div>
+                                                <div class="fw-bold text-dark small">
+                                                    <i class="bx bx-check-square text-primary me-1"></i>
+                                                    Select Faculty Members to Display on Home Page
                                                 </div>
-                                            @endforeach
+                                                <span class="text-muted" style="font-size: 12px;">
+                                                    All details (photo, bio, role, affiliation) sync automatically from the <strong>Faculty &amp; Leadership</strong> page.
+                                                </span>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                <span class="badge bg-label-primary fw-bold" id="facultySelectedCountBadge">
+                                                    {{ count(array_intersect(array_column($allMasterFaculty, 'anchor'), $checkedAnchors)) }} of {{ count($allMasterFaculty) }} Selected
+                                                </span>
+                                                <button type="button" class="btn btn-xs btn-outline-primary" id="selectAllFacultyBtn">Select All</button>
+                                                <button type="button" class="btn btn-xs btn-outline-secondary" id="clearAllFacultyBtn">Clear</button>
+                                                @if(!empty($facultyProfilesSection) && $facultyProfilesSection->page)
+                                                    <a href="{{ route('cms.sections.edit', [$facultyProfilesSection->page->id, $facultyProfilesSection->id]) }}" class="btn btn-xs btn-primary">
+                                                        <i class="bx bx-user-plus me-1"></i> Manage Faculty Profiles
+                                                    </a>
+                                                @endif
+                                            </div>
                                         </div>
+
+                                        @if(empty($allMasterFaculty))
+                                            <div class="alert alert-warning border-0 rounded-3 mb-0 small">
+                                                <i class="bx bx-info-circle me-1"></i>
+                                                No faculty profiles found yet. Please add faculty members on the <strong>Faculty &amp; Leadership</strong> page first, and they will appear here automatically as selectable checkboxes.
+                                            </div>
+                                        @else
+                                            <style>
+                                                .faculty-pick-card {
+                                                    display: flex;
+                                                    align-items: flex-start;
+                                                    gap: 12px;
+                                                    padding: 14px 16px;
+                                                    border: 1.5px solid #e2e8f0;
+                                                    border-radius: 12px;
+                                                    background: #ffffff;
+                                                    cursor: pointer;
+                                                    transition: all 0.18s ease;
+                                                    height: 100%;
+                                                }
+                                                .faculty-pick-card:hover {
+                                                    border-color: #94a3b8;
+                                                    background: #f8fafc;
+                                                }
+                                                .faculty-pick-card.is-selected {
+                                                    border-color: #092145;
+                                                    background: rgba(9, 33, 69, 0.035);
+                                                    box-shadow: 0 4px 14px rgba(9, 33, 69, 0.08);
+                                                }
+                                                .faculty-pick-avatar {
+                                                    width: 52px;
+                                                    height: 52px;
+                                                    border-radius: 50%;
+                                                    object-fit: cover;
+                                                    border: 2px solid #e2e8f0;
+                                                    flex-shrink: 0;
+                                                }
+                                                .faculty-pick-card.is-selected .faculty-pick-avatar {
+                                                    border-color: #092145;
+                                                }
+                                            </style>
+
+                                            <div class="row g-3" id="facultyCheckboxGrid">
+                                                @foreach($allMasterFaculty as $fp)
+                                                    @php
+                                                        $fpAnchor = $fp['anchor'] ?? \Illuminate\Support\Str::slug($fp['name'] ?? '');
+                                                        $isChecked = in_array($fpAnchor, $checkedAnchors, true);
+                                                    @endphp
+                                                    <div class="col-md-6">
+                                                        <label class="faculty-pick-card {{ $isChecked ? 'is-selected' : '' }}">
+                                                            <input type="checkbox"
+                                                                   name="data[selected_faculty_anchors][]"
+                                                                   value="{{ $fpAnchor }}"
+                                                                   class="form-check-input mt-1 faculty-pick-checkbox"
+                                                                   {{ $isChecked ? 'checked' : '' }}>
+                                                            <img src="{{ cms_image($fp['image'] ?? null, 'index/assets/faculty_syrrina.jpg') }}"
+                                                                 alt="{{ $fp['name'] ?? '' }}"
+                                                                 class="faculty-pick-avatar">
+                                                            <div style="min-width: 0; flex: 1;">
+                                                                <div class="fw-bold text-dark" style="font-size: 13.5px; line-height: 1.3;">
+                                                                    {{ $fp['name'] ?? 'Faculty Member' }}
+                                                                </div>
+                                                                @if(!empty($fp['role']))
+                                                                    <div class="mt-1">
+                                                                        <span class="badge bg-label-primary text-wrap text-start" style="font-size: 10.5px;">
+                                                                            {{ $fp['role'] }}
+                                                                        </span>
+                                                                    </div>
+                                                                @endif
+                                                                @if(!empty($fp['position_heading']))
+                                                                    <div class="small text-muted mt-1 text-truncate" style="font-size: 11.5px;" title="{{ $fp['position_heading'] }}">
+                                                                        {{ $fp['position_heading'] }}
+                                                                    </div>
+                                                                @endif
+                                                            </div>
+                                                        </label>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
                                     </div>
 
                                     {{-- PANEL: FACULTY DETAILED PROFILES --}}
                                     <div class="type-panel" data-type="faculty_profiles">
                                         <div class="d-flex justify-content-between align-items-center mb-3">
-                                            <span class="small text-muted">Full academic dossiers rendered on the Faculty page.</span>
+                                            <span class="small text-muted">Full academic dossiers rendered on the Faculty page (and selectable via checkbox on Home page).</span>
                                             <button type="button" class="btn btn-sm btn-outline-primary" id="addFacultyProfileBtn"><i class="bx bx-plus"></i> Add Full Profile</button>
                                         </div>
                                         <div id="facultyProfilesContainer" class="d-flex flex-column gap-3">
@@ -396,6 +534,14 @@
                                                         <div class="col-12">
                                                             <label class="form-label small fw-semibold">Biography (Separate paragraphs with blank lines)</label>
                                                             <textarea name="data[profiles][{{ $i }}][bio]" class="form-control form-control-sm" rows="4">{{ $p['bio'] ?? '' }}</textarea>
+                                                        </div>
+                                                        <div class="col-md-7">
+                                                            <label class="form-label small fw-semibold">Home Card Quote / Statement <span class="text-muted fw-normal">(Optional)</span></label>
+                                                            <input type="text" name="data[profiles][{{ $i }}][quote]" class="form-control form-control-sm" value="{{ $p['quote'] ?? '' }}" placeholder="Auto-filled from biography if left blank">
+                                                        </div>
+                                                        <div class="col-md-5">
+                                                            <label class="form-label small fw-semibold">Home Card Highlights <span class="text-muted fw-normal">(Comma separated, Optional)</span></label>
+                                                            <input type="text" name="data[profiles][{{ $i }}][highlights_text]" class="form-control form-control-sm" value="{{ is_array($p['highlights'] ?? null) ? implode(', ', $p['highlights']) : ($p['highlights_text'] ?? '') }}" placeholder="Award 1, Fellowship, Publisher">
                                                         </div>
                                                         <div class="col-12">
                                                             <label class="form-label small fw-semibold">Publications / Credentials Heading</label>
@@ -636,8 +782,52 @@ $(document).ready(function () {
         $(this).closest('.repeater-row').remove();
     });
 
+    // Hero Spotlight Faculty Dropdown -> auto-populate Name & Role
+    $('#heroFounderSelect').on('change', function () {
+        const $opt = $(this).find(':selected');
+        const val = $(this).val();
+        if (val && val !== 'custom') {
+            $('#heroFounderName').val($opt.data('name') || '');
+            $('#heroFounderRole').val($opt.data('role') || '');
+        }
+    });
+
+    // Academic Stream Dropdown -> auto-populate Title & styling classes
+    $(document).on('change', '.stream-key-select', function () {
+        const $row = $(this).closest('.repeater-row');
+        const slug = $(this).val();
+        const name = $(this).find(':selected').data('name');
+        if (name && !$row.find('.stream-title-input').val().trim()) {
+            $row.find('.stream-title-input').val(name);
+        }
+        if (slug) {
+            $row.find('.stream-icon-class-input').val('stream-icon-' + slug);
+            $row.find('.stream-pill-class-input').val('stream-pill-' + slug);
+        }
+    });
+
+    // Workshop Spotlight Checkbox Picker Helpers
+    function updateWorkshopPickerUI() {
+        const total = $('.ws-pick-checkbox').length;
+        const checked = $('.ws-pick-checkbox:checked').length;
+        $('#wsSelectedCountBadge').text(checked + ' of ' + total + ' Featured');
+        $('.ws-pick-checkbox').each(function () {
+            $(this).closest('.ws-pick-card').toggleClass('is-selected', $(this).is(':checked'));
+        });
+    }
+    $(document).on('change', '.ws-pick-checkbox', updateWorkshopPickerUI);
+    $('#selectAllWsBtn').on('click', function () {
+        $('.ws-pick-checkbox').prop('checked', true);
+        updateWorkshopPickerUI();
+    });
+    $('#clearAllWsBtn').on('click', function () {
+        $('.ws-pick-checkbox').prop('checked', false);
+        updateWorkshopPickerUI();
+    });
+
     // Add Academic Stream Row
     let streamIdx = {{ count($data['items'] ?? []) }};
+    const streamOptionsHtml = `@foreach(($academicStreams ?? collect()) as $stCat)<option value="{{ $stCat->slug }}" data-name="{{ e($stCat->name) }}">{{ e($stCat->name) }} ({{ $stCat->slug }})</option>@endforeach`;
     $('#addStreamBtn').on('click', function () {
         const i = streamIdx++;
         $('#streamsContainer').append(`
@@ -647,9 +837,14 @@ $(document).ready(function () {
                     <button type="button" class="btn btn-sm btn-link text-danger p-0 remove-row-btn"><i class="bx bx-trash"></i> Remove</button>
                 </div>
                 <div class="row g-2">
-                    <div class="col-md-4"><input type="text" name="data[items][${i}][key]" class="form-control form-control-sm" placeholder="key (e.g. creative)"></div>
-                    <div class="col-md-8"><input type="text" name="data[items][${i}][title]" class="form-control form-control-sm" placeholder="Stream Title"></div>
-                    <div class="col-md-4"><input type="text" name="data[items][${i}][icon]" class="form-control form-control-sm" value="fa-solid fa-feather-pointed"><input type="hidden" name="data[items][${i}][icon_class]" value="stream-icon-creative"><input type="hidden" name="data[items][${i}][pill_class]" value="stream-pill-creative"></div>
+                    <div class="col-md-4">
+                        <select name="data[items][${i}][key]" class="form-select form-select-sm stream-key-select">
+                            <option value="">-- Select Stream --</option>
+                            ${streamOptionsHtml}
+                        </select>
+                    </div>
+                    <div class="col-md-8"><input type="text" name="data[items][${i}][title]" class="form-control form-control-sm stream-title-input" placeholder="Stream Display Title"></div>
+                    <div class="col-md-4"><input type="text" name="data[items][${i}][icon]" class="form-control form-control-sm" value="fa-solid fa-feather-pointed"><input type="hidden" name="data[items][${i}][icon_class]" class="stream-icon-class-input" value="stream-icon-creative"><input type="hidden" name="data[items][${i}][pill_class]" class="stream-pill-class-input" value="stream-pill-creative"></div>
                     <div class="col-md-4"><input type="file" name="data_files[items][${i}][image]" class="form-control form-control-sm" accept="image/*"></div>
                     <div class="col-md-4"><input type="text" name="data[items][${i}][image_alt]" class="form-control form-control-sm" placeholder="Image Alt (SEO)"></div>
                 </div>
@@ -700,27 +895,23 @@ $(document).ready(function () {
             </div>`);
     });
 
-    // Add Home Faculty Member
-    let facIdx = {{ count($data['members'] ?? []) }};
-    $('#addFacultyMemberBtn').on('click', function () {
-        const i = facIdx++;
-        $('#facultyMembersContainer').append(`
-            <div class="p-3 border rounded-3 bg-light repeater-row">
-                <div class="d-flex justify-content-between mb-2">
-                    <strong class="small text-primary">New Faculty Card</strong>
-                    <button type="button" class="btn btn-sm btn-link text-danger p-0 remove-row-btn"><i class="bx bx-trash"></i> Remove</button>
-                </div>
-                <div class="row g-2">
-                    <div class="col-md-5"><input type="text" name="data[members][${i}][name]" class="form-control form-control-sm" placeholder="Full Name"></div>
-                    <div class="col-md-4"><input type="text" name="data[members][${i}][role]" class="form-control form-control-sm" placeholder="Role Badge"></div>
-                    <div class="col-md-3"><input type="text" name="data[members][${i}][anchor]" class="form-control form-control-sm" placeholder="anchor-id"></div>
-                    <div class="col-12"><input type="text" name="data[members][${i}][affiliation]" class="form-control form-control-sm" placeholder="Affiliation"></div>
-                    <div class="col-12"><textarea name="data[members][${i}][quote]" class="form-control form-control-sm" rows="2" placeholder="Quote"></textarea></div>
-                    <div class="col-md-6"><input type="text" name="data[members][${i}][highlights_text]" class="form-control form-control-sm" placeholder="Highlight 1, Highlight 2"></div>
-                    <div class="col-md-3"><input type="file" name="data_files[members][${i}][image]" class="form-control form-control-sm" accept="image/*"></div>
-                    <div class="col-md-3"><input type="text" name="data[members][${i}][image_alt]" class="form-control form-control-sm" placeholder="Photo Alt"></div>
-                </div>
-            </div>`);
+    // Faculty Showcase Checkbox Picker Helpers (Select All / Clear / Live Selected Count)
+    function updateFacultyPickerUI() {
+        const total = $('.faculty-pick-checkbox').length;
+        const checked = $('.faculty-pick-checkbox:checked').length;
+        $('#facultySelectedCountBadge').text(checked + ' of ' + total + ' Selected');
+        $('.faculty-pick-checkbox').each(function () {
+            $(this).closest('.faculty-pick-card').toggleClass('is-selected', $(this).is(':checked'));
+        });
+    }
+    $(document).on('change', '.faculty-pick-checkbox', updateFacultyPickerUI);
+    $('#selectAllFacultyBtn').on('click', function () {
+        $('.faculty-pick-checkbox').prop('checked', true);
+        updateFacultyPickerUI();
+    });
+    $('#clearAllFacultyBtn').on('click', function () {
+        $('.faculty-pick-checkbox').prop('checked', false);
+        updateFacultyPickerUI();
     });
 
     // Add Full Faculty Profile
@@ -742,6 +933,8 @@ $(document).ready(function () {
                     <div class="col-md-3"><input type="text" name="data[profiles][${i}][image_alt]" class="form-control form-control-sm" placeholder="Photo Alt"></div>
                     <div class="col-12"><textarea name="data[profiles][${i}][affiliations]" class="form-control form-control-sm" rows="2" placeholder="Affiliations"></textarea></div>
                     <div class="col-12"><textarea name="data[profiles][${i}][bio]" class="form-control form-control-sm" rows="3" placeholder="Biography"></textarea></div>
+                    <div class="col-md-7"><input type="text" name="data[profiles][${i}][quote]" class="form-control form-control-sm" placeholder="Home Card Quote / Statement (Optional)"></div>
+                    <div class="col-md-5"><input type="text" name="data[profiles][${i}][highlights_text]" class="form-control form-control-sm" placeholder="Home Highlights: Award 1, Fellowship (Optional)"></div>
                     <div class="col-12"><input type="text" name="data[profiles][${i}][list_heading]" class="form-control form-control-sm" value="Published Books & Credentials:"></div>
                     <div class="col-12"><textarea name="data[profiles][${i}][publications_text]" class="form-control form-control-sm" rows="3" placeholder="One publication or credential per line"></textarea></div>
                 </div>

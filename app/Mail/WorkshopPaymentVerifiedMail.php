@@ -27,9 +27,8 @@ class WorkshopPaymentVerifiedMail extends Mailable
     public function build()
     {
         $workshopTitle = $this->registration->workshop->title ?? 'Masterclass';
-        $siteName = cms_setting('site_name', 'Institute of Creative and Research Writing');
 
-        return $this->subject("Seat Confirmed: {$workshopTitle} — {$siteName}")
+        return $this->subject("Seat confirmed: {$workshopTitle}")
                     ->view('emails.workshop-verified')
                     ->with([
                         'registration' => $this->registration,

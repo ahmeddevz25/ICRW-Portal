@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\CmsPage;
 use App\Models\CmsSection;
+use App\Models\Workshop;
+use App\Models\WorkshopCategory;
+use App\Services\CmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -27,10 +30,14 @@ class CmsSectionController extends Controller
         $nextOrder = ((int) $page->sections()->max('sort_order')) + 1;
 
         return view('admin.cms.sections.form', [
-            'page'         => $page,
-            'section'      => new CmsSection(['sort_order' => $nextOrder, 'is_active' => true, 'section_type' => 'custom_content']),
-            'sectionTypes' => CmsSection::TYPES,
-            'isEdit'       => false,
+            'page'                   => $page,
+            'section'                => new CmsSection(['sort_order' => $nextOrder, 'is_active' => true, 'section_type' => 'custom_content']),
+            'sectionTypes'           => CmsSection::TYPES,
+            'isEdit'                 => false,
+            'masterFacultyProfiles'  => CmsService::getFacultyProfiles(),
+            'facultyProfilesSection' => CmsService::getFacultyProfilesSection(),
+            'liveWorkshops'          => Workshop::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('id')->get(),
+            'academicStreams'        => WorkshopCategory::where('is_active', true)->orderBy('sort_order')->get(),
         ]);
     }
 
@@ -88,6 +95,10 @@ class CmsSectionController extends Controller
             'is_active'             => $request->boolean('is_active', true),
         ]);
 
+        if ($validated['section_type'] === 'faculty_profiles') {
+            CmsService::clearPageCache('home');
+        }
+
         return redirect()
             ->route('cms.sections.index', $page->id)
             ->with('success', "Section '{$section->name}' [{$section->section_key}] created successfully.");
@@ -98,10 +109,14 @@ class CmsSectionController extends Controller
         abort_unless($section->page_id === $page->id, 404);
 
         return view('admin.cms.sections.form', [
-            'page'         => $page,
-            'section'      => $section,
-            'sectionTypes' => CmsSection::TYPES,
-            'isEdit'       => true,
+            'page'                   => $page,
+            'section'                => $section,
+            'sectionTypes'           => CmsSection::TYPES,
+            'isEdit'                 => true,
+            'masterFacultyProfiles'  => CmsService::getFacultyProfiles(),
+            'facultyProfilesSection' => CmsService::getFacultyProfilesSection(),
+            'liveWorkshops'          => Workshop::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('id')->get(),
+            'academicStreams'        => WorkshopCategory::where('is_active', true)->orderBy('sort_order')->get(),
         ]);
     }
 
@@ -169,6 +184,11 @@ class CmsSectionController extends Controller
             'is_active'             => $request->boolean('is_active', true),
         ]);
 
+        // Keep Home page faculty showcase synced whenever master Faculty Profiles are updated
+        if ($validated['section_type'] === 'faculty_profiles') {
+            CmsService::clearPageCache('home');
+        }
+
         return redirect()
             ->route('cms.sections.index', $page->id)
             ->with('success', "Section '{$section->name}' updated successfully.");
@@ -179,6 +199,10 @@ class CmsSectionController extends Controller
         abort_unless($section->page_id === $page->id, 404);
 
         $section->update(['is_active' => !$section->is_active]);
+
+        if ($section->section_type === 'faculty_profiles') {
+            CmsService::clearPageCache('home');
+        }
 
         return response()->json([
             'status'    => true,
@@ -210,7 +234,12 @@ class CmsSectionController extends Controller
         abort_unless($section->page_id === $page->id, 404);
 
         $name = $section->name;
+        $wasFacultyProfiles = $section->section_type === 'faculty_profiles';
         $section->delete();
+
+        if ($wasFacultyProfiles) {
+            CmsService::clearPageCache('home');
+        }
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
@@ -272,7 +301,43 @@ class CmsSectionController extends Controller
             return ['features' => $features];
         }
 
+        if ($type === 'hero') {
+            $anchor = trim((string) ($inputData['founder_anchor'] ?? ''));
+            if ($anchor !== '' && $anchor !== 'custom') {
+                $profile = CmsService::getFacultyProfileByAnchor($anchor);
+                if ($profile) {
+                    $inputData['founder_anchor'] = $profile['anchor'];
+                    $inputData['founder_name'] = $profile['name'];
+                    $inputData['founder_role'] = $profile['role'] ?? ($inputData['founder_role'] ?? '');
+                }
+            }
+            return $inputData;
+        }
+
         if ($type === 'workshop_spotlight') {
+            // Checkbox selection mode: sync featured workshops directly with Live Workshops table
+            if (($inputData['selection_mode'] ?? null) === 'workshops') {
+                $featuredIds = array_values(array_unique(array_map('intval', array_filter(
+                    is_array($inputData['featured_workshop_ids'] ?? null)
+                        ? $inputData['featured_workshop_ids']
+                        : []
+                ))));
+
+                Workshop::where('is_active', true)->update(['is_featured' => false]);
+                if (!empty($featuredIds)) {
+                    Workshop::where('is_active', true)
+                        ->whereIn('id', $featuredIds)
+                        ->update(['is_featured' => true]);
+                }
+
+                CmsService::clearPageCache('home');
+
+                return array_merge($existingData, [
+                    'selection_mode'        => 'workshops',
+                    'featured_workshop_ids' => $featuredIds,
+                ]);
+            }
+
             $workshops = [];
             foreach (($inputData['workshops'] ?? []) as $streamKey => $ws) {
                 if (empty($ws['title'])) {
@@ -305,6 +370,46 @@ class CmsSectionController extends Controller
         }
 
         if ($type === 'faculty_showcase') {
+            // Directory checkbox selection mode: pull selected members straight from master Faculty Profiles
+            if (($inputData['selection_mode'] ?? null) === 'directory') {
+                $selectedAnchors = array_values(array_unique(array_filter(
+                    is_array($inputData['selected_faculty_anchors'] ?? null)
+                        ? $inputData['selected_faculty_anchors']
+                        : []
+                )));
+
+                $profilesByAnchor = [];
+                foreach (CmsService::getFacultyProfiles() as $p) {
+                    $profilesByAnchor[$p['anchor']] = $p;
+                }
+
+                $legacyByAnchor = [];
+                foreach (($existingData['members'] ?? []) as $lm) {
+                    if (!empty($lm['name'])) {
+                        $k = !empty($lm['anchor']) ? $lm['anchor'] : Str::slug($lm['name']);
+                        $legacyByAnchor[$k] = $lm;
+                    }
+                }
+
+                $members = [];
+                foreach ($selectedAnchors as $anchor) {
+                    if (isset($profilesByAnchor[$anchor])) {
+                        $members[] = CmsService::buildShowcaseMemberFromProfile(
+                            $profilesByAnchor[$anchor],
+                            $legacyByAnchor[$anchor] ?? null
+                        );
+                    } elseif (isset($legacyByAnchor[$anchor])) {
+                        $members[] = $legacyByAnchor[$anchor];
+                    }
+                }
+
+                return [
+                    'selected_faculty_anchors' => $selectedAnchors,
+                    'members'                  => $members,
+                ];
+            }
+
+            // Legacy/direct manual submission fallback
             $members = [];
             foreach (($inputData['members'] ?? []) as $i => $m) {
                 if (empty($m['name'])) {
@@ -342,6 +447,8 @@ class CmsSectionController extends Controller
                 }
                 $pubsRaw = $p['publications_text'] ?? '';
                 $publications = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $pubsRaw))));
+                $highlightsRaw = $p['highlights_text'] ?? '';
+                $highlights = array_values(array_filter(array_map('trim', explode(',', $highlightsRaw))));
                 $profiles[] = [
                     'anchor'           => $p['anchor'] ?: Str::slug($p['name']),
                     'name'             => $p['name'],
@@ -351,6 +458,8 @@ class CmsSectionController extends Controller
                     'position_heading' => $p['position_heading'] ?? '',
                     'affiliations'     => $p['affiliations'] ?? '',
                     'bio'              => $p['bio'] ?? '',
+                    'quote'            => $p['quote'] ?? '',
+                    'highlights'       => $highlights,
                     'list_heading'     => $p['list_heading'] ?? 'Published Works & Credentials:',
                     'publications'     => $publications,
                 ];

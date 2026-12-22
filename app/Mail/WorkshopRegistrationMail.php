@@ -29,9 +29,12 @@ class WorkshopRegistrationMail extends Mailable
     public function build()
     {
         $workshopTitle = $this->registration->workshop->title ?? 'Masterclass';
-        $siteName = cms_setting('site_name', 'Institute of Creative and Research Writing');
+        $refCode = $this->registration->registration_code ?? '';
+        $subject = $refCode
+            ? "Registration received: {$workshopTitle} ({$refCode})"
+            : "Registration received: {$workshopTitle}";
 
-        return $this->subject("Registration Received & Fee Payment Details: {$workshopTitle} — {$siteName}")
+        return $this->subject($subject)
                     ->view('emails.workshop-registration')
                     ->with([
                         'registration'  => $this->registration,

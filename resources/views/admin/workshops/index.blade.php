@@ -84,8 +84,8 @@
                         <div class="card border-0 shadow-sm" style="border-radius: 12px;">
                             <div class="card-body d-flex align-items-center justify-content-between p-3">
                                 <div>
-                                    <span class="text-muted small fw-semibold text-uppercase">Total Seat Capacity</span>
-                                    <h3 class="mb-0 fw-bold text-info mt-1" id="kpiSeats">{{ $kpis['total_seats'] }}</h3>
+                                    <span class="text-muted small fw-semibold text-uppercase">Total Enrollments</span>
+                                    <h3 class="mb-0 fw-bold text-info mt-1" id="kpiSeats">{{ $kpis['total_enrollments'] ?? 0 }}</h3>
                                 </div>
                                 <div class="avatar avatar-md bg-label-info rounded-3 p-2 d-flex align-items-center justify-content-center">
                                     <i class="bx bx-group fs-3"></i>
@@ -128,7 +128,7 @@
                                     <th>Title &amp; Schedule</th>
                                     <th>Category &amp; Type</th>
                                     <th>Author</th>
-                                    <th>Fee &amp; Seats</th>
+                                    <th>Fee &amp; Enrolled</th>
                                     <th class="text-center" style="width: 90px;">Featured</th>
                                     <th class="text-center" style="width: 90px;">Active</th>
                                     <th class="text-center" style="width: 120px;">Actions</th>
@@ -166,7 +166,7 @@
                 </div>
             </div>
 
-            <form id="workshopForm" method="POST">
+            <form id="workshopForm" method="POST" class="no-ajax" data-no-ajax="true">
                 @csrf
                 <div id="workshopFormMethod"></div>
                 <input type="hidden" id="workshop_id" name="workshop_id">
@@ -187,9 +187,28 @@
                 <div class="modal-body p-4" style="max-height: calc(85vh - 120px); overflow-y: auto;">
                     {{-- 1. Masterclass & Speaker Attribution --}}
                     <div class="mb-4 p-3 rounded-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-                        <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
-                            <i class="bx bx-video-recording text-primary"></i> 1. Live Workshop &amp; Faculty Lead
-                        </h6>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                <i class="bx bx-video-recording text-primary"></i> 1. Live Workshop &amp; Faculty Lead
+                            </h6>
+                            @if(!empty($curriculumTopics) && $curriculumTopics->count() > 0)
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <label for="ws_curriculum_preset" class="small fw-semibold text-primary mb-0">
+                                        <i class="bx bx-magic-wand me-0.5"></i> Load from Curriculum:
+                                    </label>
+                                    <select id="ws_curriculum_preset" class="form-select form-select-sm" style="max-width: 290px;">
+                                        <option value="">-- Optional: Pre-fill from Curriculum Topic --</option>
+                                        @foreach($curriculumTopics->groupBy(fn($t) => $t->category->name ?? 'General') as $groupName => $groupItems)
+                                            <optgroup label="{{ $groupName }}">
+                                                @foreach($groupItems as $ct)
+                                                    <option value="{{ $ct->id }}">{{ $ct->title }} ({{ $ct->code }})</option>
+                                                @endforeach
+                                            </optgroup>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endif
+                        </div>
                         <div class="row g-3">
                             <div class="col-md-8">
                                 <label class="form-label fw-semibold">Masterclass Title <span class="text-danger">*</span></label>
@@ -215,15 +234,23 @@
                                 <input type="text" name="workshop_type" id="ws_type" class="form-control" placeholder="e.g. Academic Research Clinic • Live via Zoom" required>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label fw-semibold">Faculty Lead / Speaker <span class="text-danger">*</span></label>
-                                <select name="created_by" id="ws_created_by" class="form-select" required>
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label fw-semibold mb-0">Faculty Lead / Speaker <span class="text-danger">*</span></label>
+                                    @if(!empty($facultyProfilesSection) && $facultyProfilesSection->page)
+                                        <a href="{{ route('cms.sections.edit', [$facultyProfilesSection->page->id, $facultyProfilesSection->id]) }}" target="_blank" class="small text-primary text-decoration-none" style="font-size: 11px;">
+                                            <i class="bx bx-user-plus"></i> Manage Faculty
+                                        </a>
+                                    @endif
+                                </div>
+                                <select name="faculty_anchor" id="ws_faculty_anchor" class="form-select" required>
                                     <option value="">-- Select Faculty Speaker --</option>
-                                    @foreach($authors as $author)
-                                        <option value="{{ $author->id }}" {{ str_contains(strtolower($author->name), 'syrrina') ? 'selected' : '' }}>
-                                            {{ $author->name }} — {{ str_contains(strtolower($author->name), 'syrrina') ? 'CEO & Founder (USA)' : (str_contains(strtolower($author->name), 'amber') ? 'Head of ICT & STEM (Canada)' : 'Faculty') }}
+                                    @foreach(($facultyProfiles ?? []) as $fp)
+                                        <option value="{{ $fp['anchor'] }}" data-name="{{ $fp['name'] }}">
+                                            {{ $fp['name'] }}{{ !empty($fp['role']) ? ' — ' . \Illuminate\Support\Str::limit($fp['role'], 36) : '' }}
                                         </option>
                                     @endforeach
                                 </select>
+                                <small class="text-muted d-block mt-0.5" style="font-size: 11px;">Synced live from the Faculty &amp; Leadership directory.</small>
                             </div>
                         </div>
                     </div>
@@ -234,7 +261,7 @@
                             <i class="bx bx-time-five text-success"></i> 2. Schedule, Fee &amp; Zoom Credentials
                         </h6>
                         <div class="row g-3">
-                            <div class="col-md-4">
+                            <div class="col-md-5">
                                 <label class="form-label fw-semibold">Live Schedule Date &amp; Time <span class="text-danger">*</span></label>
                                 <input type="text" name="schedule_time" id="ws_schedule" class="form-control" placeholder="Sunday • 3:00 PM – 5:00 PM PKT" required>
                             </div>
@@ -242,39 +269,25 @@
                                 <label class="form-label fw-semibold">Duration <span class="text-danger">*</span></label>
                                 <input type="text" name="duration" id="ws_duration" class="form-control" placeholder="120-Min Live Intensive" required>
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-md-3">
                                 <label class="form-label fw-semibold">Fee (PKR) <span class="text-danger">*</span></label>
                                 <input type="number" step="100" min="0" name="fee" id="ws_fee" class="form-control" placeholder="3500" required>
                             </div>
-                            <div class="col-md-2">
-                                <label class="form-label fw-semibold">Total Seats <span class="text-danger">*</span></label>
-                                <input type="number" min="1" max="500" name="total_seats" id="ws_seats" class="form-control" placeholder="25" required>
-                            </div>
 
-                            {{-- Live Seats Remaining & Capacity Breakdown Card --}}
-                            <div class="col-12" id="ws_seats_analytics_box">
-                                <div class="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-xs" style="background: #ffffff; border: 1.5px solid #86efac;">
-                                    <div class="d-flex align-items-center gap-3 flex-wrap">
-                                        <span class="small text-muted d-flex align-items-center gap-1.5">
-                                            <i class="bx bx-chair text-primary fs-5"></i>
-                                            <span>Total Capacity: <strong class="text-dark font-monospace" style="font-size: 13.5px;" id="ws_seats_total_label">25</strong> Seats</span>
-                                        </span>
-                                        <span class="text-muted opacity-50">|</span>
-                                        <span class="small text-muted d-flex align-items-center gap-1.5">
-                                            <i class="bx bx-user-check text-primary fs-5"></i>
-                                            <span>Enrolled / Booked: <strong class="text-primary font-monospace" style="font-size: 13.5px;" id="ws_seats_enrolled_label">0</strong></span>
-                                        </span>
-                                        <span class="text-muted opacity-50">|</span>
-                                        <span class="small text-muted d-flex align-items-center gap-1.5">
-                                            <i class="bx bx-check-circle text-success fs-5"></i>
-                                            <span>Remaining Available: <strong class="text-success font-monospace" style="font-size: 13.5px;" id="ws_seats_remaining_label">25</strong></span>
-                                        </span>
+                            {{-- Automatic Schedule Update Email Toggle (Shown when editing an existing workshop) --}}
+                            <div class="col-12 d-none" id="ws_schedule_notify_box">
+                                <div class="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: #fffbeb; border: 1px solid #fde68a;">
+                                    <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                                        <input type="hidden" name="notify_schedule_change" id="ws_notify_schedule_change_val" value="1">
+                                        <input class="form-check-input mt-0" type="checkbox" id="ws_notify_schedule_change" checked>
+                                        <label class="form-check-label small fw-semibold text-dark" for="ws_notify_schedule_change">
+                                            <i class="bx bx-envelope text-warning me-1"></i>
+                                            Email enrolled students automatically if schedule time or duration changes
+                                        </label>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="badge bg-label-success px-3 py-1.5 fw-bold" id="ws_seats_badge" style="font-size: 11.5px;">
-                                            <i class="bx bx-check-double me-1"></i> 25 of 25 Seats Remaining
-                                        </span>
-                                    </div>
+                                    <span class="badge bg-label-warning d-none fw-bold" id="ws_schedule_changed_pill" style="font-size: 11px;">
+                                        <i class="bx bx-mail-send me-1"></i> Timing changed &mdash; students will be emailed
+                                    </span>
                                 </div>
                             </div>
 
@@ -755,6 +768,7 @@ $(document).ready(function() {
                         $('#ws_schedule').val(res.formatted_schedule || calculatedSchedule);
                     }
                     $('#ws_duration').val(`${dur}-Min Live Intensive`);
+                    refreshScheduleChangeNotice();
 
                     Swal.fire({
                         icon: 'success',
@@ -834,6 +848,7 @@ $(document).ready(function() {
                     $('#ws_schedule').val('Today • Live Instant Masterclass');
                     $('#ws_duration').val('Live Interactive Intensive');
                     $('#ws_status').val('ongoing');
+                    refreshScheduleChangeNotice();
 
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
@@ -901,25 +916,100 @@ ZOOM_CLIENT_SECRET=your_client_secret</pre>
         toastr?.info ? toastr.info('Google Meet tab opened! Copy the meeting URL from Google and paste it here.') : null;
     });
 
+    // Curriculum Topic One-Click Pre-fill Map
+    @php
+        $curriculumPresetsMap = ($curriculumTopics ?? collect())->keyBy('id')->map(function ($t) {
+            return [
+                'category_id'   => $t->category_id,
+                'title'         => $t->title,
+                'workshop_type' => $t->topic_type,
+                'duration'      => $t->duration_label ?: '120-Min Live Intensive',
+                'lead_summary'  => $t->lead_summary,
+                'overview'      => $t->overview ?: '',
+                'outcomes'      => is_array($t->outcomes) ? $t->outcomes : [],
+            ];
+        });
+    @endphp
+    const curriculumPresets = @json($curriculumPresetsMap);
+
+    $('#ws_curriculum_preset').on('change', function() {
+        const topicId = $(this).val();
+        const preset = curriculumPresets[topicId];
+        if (!preset) return;
+
+        $('#ws_title').val(preset.title || '');
+        if (preset.category_id) $('#ws_category_id').val(preset.category_id);
+        if (preset.workshop_type) $('#ws_type').val(preset.workshop_type);
+        if (preset.duration) $('#ws_duration').val(preset.duration);
+        if (preset.lead_summary) $('#ws_lead').val(preset.lead_summary);
+        if (workshopOverviewEditor) {
+            workshopOverviewEditor.setData(preset.overview || '');
+        } else {
+            $('#ws_overview').val(preset.overview || '');
+        }
+        if (Array.isArray(preset.outcomes) && preset.outcomes.length > 0) {
+            renderTakeaways(preset.outcomes);
+        }
+        if (typeof toastr !== 'undefined') {
+            toastr.success('Workshop fields pre-filled from Curriculum Directory.');
+        }
+    });
+
+    let originalWorkshopSchedule = '';
+    let originalWorkshopDuration = '';
+
+    function refreshScheduleChangeNotice() {
+        const isEditing = !!$('#workshop_id').val();
+        if (!isEditing) {
+            $('#ws_schedule_notify_box').addClass('d-none');
+            $('#ws_schedule_changed_pill').addClass('d-none');
+            return;
+        }
+        $('#ws_schedule_notify_box').removeClass('d-none');
+        const curSchedule = ($('#ws_schedule').val() || '').trim();
+        const curDuration = ($('#ws_duration').val() || '').trim();
+        const changed = (curSchedule !== originalWorkshopSchedule) || (curDuration !== originalWorkshopDuration);
+        const notifyOn = $('#ws_notify_schedule_change').is(':checked');
+        $('#ws_notify_schedule_change_val').val(notifyOn ? '1' : '0');
+
+        if (changed && notifyOn && currentWorkshopEnrolled > 0) {
+            const label = currentWorkshopEnrolled === 1 ? 'enrolled student' : 'enrolled students';
+            $('#ws_schedule_changed_pill')
+                .html(`<i class="bx bx-mail-send me-1"></i> Timing updated &mdash; ${currentWorkshopEnrolled} ${label} will be emailed`)
+                .removeClass('d-none');
+        } else {
+            $('#ws_schedule_changed_pill').addClass('d-none');
+        }
+    }
+
+    $('#ws_schedule, #ws_duration, #ws_notify_schedule_change').on('input change', refreshScheduleChangeNotice);
+
     // Reset Form for New Workshop
     $('#openAddWorkshopModalBtn').on('click', function() {
         $('#workshopForm')[0].reset();
+        $('#ws_curriculum_preset').val('');
         $('#workshopFormMethod').html('');
         $('#workshop_id').val('');
         $('#workshopModalTitle').text('Add New Live Masterclass');
         $('#saveWorkshopBtn').html('<i class="bx bx-check me-1"></i> Create Masterclass');
         $('#workshopForm').attr('action', "{{ route('workshops.store') }}");
 
+        // Pre-select first faculty member as convenient default
+        const firstFacultyVal = $('#ws_faculty_anchor option[value!=""]').first().val();
+        if (firstFacultyVal) $('#ws_faculty_anchor').val(firstFacultyVal);
+
         // Set sensible defaults
         $('#ws_fee').val(3500);
-        $('#ws_seats').val(25);
         $('#ws_duration').val('120-Min Live Intensive');
         $('#ws_is_active').prop('checked', true);
         $('#ws_is_featured').prop('checked', true);
+        $('#ws_notify_schedule_change').prop('checked', true);
         $('#ws_status').val('upcoming');
 
         currentWorkshopEnrolled = 0;
-        updateSeatsBreakdown();
+        originalWorkshopSchedule = '';
+        originalWorkshopDuration = '';
+        refreshScheduleChangeNotice();
         if (workshopOverviewEditor) {
             workshopOverviewEditor.setData('');
         }
@@ -942,6 +1032,7 @@ ZOOM_CLIENT_SECRET=your_client_secret</pre>
             headers: { 'Accept': 'application/json' },
             success: function(ws) {
                 $('#workshopForm')[0].reset();
+                $('#ws_curriculum_preset').val('');
                 $('#workshopFormMethod').html('{!! method_field("PUT") !!}');
                 $('#workshop_id').val(ws.id);
                 $('#workshopModalTitle').text('Edit Masterclass: ' + ws.title);
@@ -952,9 +1043,19 @@ ZOOM_CLIENT_SECRET=your_client_secret</pre>
                 $('#ws_code').val(ws.code);
                 $('#ws_category_id').val(ws.category_id);
                 $('#ws_type').val(ws.workshop_type);
-                $('#ws_created_by').val(ws.created_by);
+
+                // Match Faculty Lead dropdown by instructor_name
+                const instName = (ws.instructor_name || '').trim().toLowerCase();
+                let matchedAnchor = '';
+                $('#ws_faculty_anchor option').each(function() {
+                    const optName = String($(this).data('name') || '').trim().toLowerCase();
+                    if (instName && optName && (optName === instName || optName.includes(instName) || instName.includes(optName))) {
+                        matchedAnchor = $(this).val();
+                        return false;
+                    }
+                });
+                $('#ws_faculty_anchor').val(matchedAnchor);
                 $('#ws_fee').val(ws.fee);
-                $('#ws_seats').val(ws.total_seats);
                 $('#ws_duration').val(ws.duration);
                 $('#ws_schedule').val(ws.schedule_time);
                 $('#ws_zoom_link').val(ws.zoom_link);
@@ -963,9 +1064,12 @@ ZOOM_CLIENT_SECRET=your_client_secret</pre>
                 $('#ws_lead').val(ws.lead_summary);
                 $('#ws_is_featured').prop('checked', !!ws.is_featured);
                 $('#ws_is_active').prop('checked', !!ws.is_active);
+                $('#ws_notify_schedule_change').prop('checked', true);
 
                 currentWorkshopEnrolled = ws.enrolled_count || 0;
-                updateSeatsBreakdown();
+                originalWorkshopSchedule = (ws.schedule_time || '').trim();
+                originalWorkshopDuration = (ws.duration || '').trim();
+                refreshScheduleChangeNotice();
 
                 if (workshopOverviewEditor) {
                     workshopOverviewEditor.setData(ws.overview || '');
@@ -994,6 +1098,7 @@ ZOOM_CLIENT_SECRET=your_client_secret</pre>
         if (workshopOverviewEditor) {
             $('#ws_overview').val(workshopOverviewEditor.getData());
         }
+        $('#ws_notify_schedule_change_val').val($('#ws_notify_schedule_change').is(':checked') ? '1' : '0');
 
         $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
 
@@ -1007,12 +1112,13 @@ ZOOM_CLIENT_SECRET=your_client_secret</pre>
             },
             success: function(res) {
                 $('#workshopModal').modal('hide');
+                const emailedStudents = (res.notified_count || 0) > 0;
                 Swal.fire({
                     icon: 'success',
-                    title: 'Saved!',
+                    title: emailedStudents ? 'Updated & Students Notified!' : 'Saved!',
                     text: res.message,
-                    timer: 2000,
-                    showConfirmButton: false
+                    timer: emailedStudents ? 3800 : 2000,
+                    showConfirmButton: emailedStudents
                 });
                 dataTable.ajax.reload(null, false);
             },

@@ -6,10 +6,17 @@
 <body>
     @include('admin.layout.header')
     @include('admin.layout.sidebar')
-    @yield('content')
+    <div id="icrw-spa-container" data-spa-mode="admin">
+        @yield('content')
+    </div>
     @include('admin.layout.footer')
     @include('admin.layout.script')
-    @stack('scripts')
+    <script src="{{ asset('js/icrw-spa.js') }}?v=1.0"></script>
+    <div id="icrw-spa-scripts">
+        <script data-spa-skip>window.icrwSpaCaptureStart && window.icrwSpaCaptureStart();</script>
+        @stack('scripts')
+        <script data-spa-skip>window.icrwSpaCaptureEnd && window.icrwSpaCaptureEnd();</script>
+    </div>
 </body>
 
 </html>

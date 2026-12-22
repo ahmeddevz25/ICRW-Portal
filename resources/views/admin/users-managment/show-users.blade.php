@@ -108,6 +108,7 @@
                                                 <label class="form-label fw-semibold">Account State</label>
                                                 <div class="pt-2">
                                                     <div class="form-check form-switch">
+                                                        <input type="hidden" name="is_active" value="0">
                                                         <input class="form-check-input" type="checkbox" name="is_active" id="user_is_active" value="1" checked>
                                                         <label class="form-check-label fw-semibold" for="user_is_active">
                                                             Active Account (Allowed to sign in)
@@ -243,6 +244,44 @@
 
                 modalTitle.textContent = "Edit User";
                 submitBtn.textContent = "Update User";
+            });
+
+            // Delegated 1-Click Toggle User Active / Inactive Switch
+            $(document).on('change', '.toggle-user-status-switch', function() {
+                const $switch = $(this);
+                const url = $switch.data('url');
+                const newState = $switch.is(':checked');
+                const $pill = $switch.closest('.user-status-pill');
+                const $label = $pill.find('.user-status-label');
+
+                $switch.prop('disabled', true);
+
+                $.ajax({
+                    url: url,
+                    type: 'PATCH',
+                    data: { _token: $('meta[name="csrf-token"]').attr('content') },
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    success: function(res) {
+                        const active = !!res.is_active;
+                        $pill.css({
+                            background: active ? '#ecfdf5' : '#fef2f2',
+                            borderColor: active ? '#a7f3d0' : '#fecaca'
+                        });
+                        $label.text(active ? 'Active' : 'Inactive').css('color', active ? '#047857' : '#b91c1c');
+                        $switch.prop('checked', active).prop('disabled', false);
+                        if (typeof toastr !== 'undefined') {
+                            toastr.success(res.message || 'User status updated.');
+                        }
+                    },
+                    error: function(xhr) {
+                        // Roll back switch on error
+                        $switch.prop('checked', !newState).prop('disabled', false);
+                        const msg = xhr.responseJSON?.message || 'Unable to update user status.';
+                        if (typeof toastr !== 'undefined') {
+                            toastr.error(msg);
+                        }
+                    }
+                });
             });
 
             // Delegated AJAX Delete User

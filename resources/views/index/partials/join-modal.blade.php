@@ -32,10 +32,6 @@
                             <i class="fa-regular fa-clock text-primary"></i>
                             <span class="small text-muted" id="joinModalSchedule">Schedule</span>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="fa-solid fa-users text-success"></i>
-                            <span class="small text-muted" id="joinModalSeats">Seats Available</span>
-                        </div>
                         <div class="d-flex align-items-center gap-1">
                             <span class="small text-muted">Enrollment Fee:</span>
                             <span class="fw-bold fs-5 text-dark" id="joinModalFee" style="color: #092145 !important;">PKR 3,500</span>
@@ -69,8 +65,8 @@
                                 <input type="text" name="student_phone" id="join_student_phone" class="form-control" placeholder="e.g. 0300 1234567" value="{{ auth()->user()->phone ?? '' }}" required>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small fw-bold text-dark">Address</label>
-                                <input type="text" name="student_city" id="join_student_city" class="form-control" placeholder="e.g. House 12, Gulberg III, Lahore" value="{{ auth()->user()->city ?? '' }}">
+                                <label class="form-label small fw-bold text-dark">Your Education</label>
+                                <input type="text" name="student_education" id="join_student_education" class="form-control" placeholder="e.g. BS English, MPhil, O/A-Levels" value="{{ auth()->user()->education ?? '' }}">
                             </div>
                         </div>
                     </div>
@@ -133,16 +129,10 @@ window.openStudentJoinModal = function(workshopIdOrCode) {
             document.getElementById('joinModalWorkshopTitle').innerText = ws.title;
             document.getElementById('joinModalStreamBadge').innerText = ws.category + ' • ' + ws.type;
             document.getElementById('joinModalSchedule').innerText = ws.schedule_time;
-            document.getElementById('joinModalSeats').innerText = ws.is_sold_out ? 'Fully Booked' : ws.available_seats + ' of ' + ws.total_seats + ' Seats Left';
             document.getElementById('joinModalFee').innerText = ws.fee_formatted;
 
-            if (ws.is_sold_out) {
-                document.getElementById('submitJoinBtn').disabled = true;
-                document.getElementById('submitJoinBtn').innerHTML = '<i class="fa-solid fa-ban"></i> All Seats Booked';
-            } else {
-                document.getElementById('submitJoinBtn').disabled = false;
-                document.getElementById('submitJoinBtn').innerHTML = '<i class="fa-solid fa-paper-plane"></i> Register &amp; Receive Fee Details';
-            }
+            document.getElementById('submitJoinBtn').disabled = false;
+            document.getElementById('submitJoinBtn').innerHTML = '<i class="fa-solid fa-paper-plane"></i> Register &amp; Receive Fee Details';
 
             // Show bootstrap modal
             const modalEl = document.getElementById('studentJoinModal');

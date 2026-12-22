@@ -147,7 +147,7 @@ class SecurityAndSeoHardeningTest extends TestCase
             'student_name'  => 'Spoofed Name',
             'student_email' => 'ADMIN@ICRW.NET',
             'student_phone' => '03999999999',
-            'student_city'  => 'Spoof City',
+            'student_education' => 'Spoof Education',
         ]);
 
         $firstRes->assertStatus(200);

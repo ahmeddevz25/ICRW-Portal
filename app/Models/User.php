@@ -26,7 +26,7 @@ class User extends Authenticatable
         'temp_password',
         'avatar',
         'phone',
-        'city',
+        'education',
         'is_active',
         'last_login_at',
         'last_login_ip',

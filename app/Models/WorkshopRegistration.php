@@ -18,7 +18,7 @@ class WorkshopRegistration extends Model
         'student_name',
         'student_email',
         'student_phone',
-        'student_city',
+        'student_education',
         'payment_method',
         'payment_amount',
         'transaction_id',

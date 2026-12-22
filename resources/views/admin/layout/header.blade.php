@@ -8,7 +8,7 @@
             </a>
             <div class="d-flex flex-column justify-content-center">
                 <span class="text-muted fw-bold" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; line-height: 1;">ICRW Portal</span>
-                <h4 class="mb-0 fw-bold text-dark mt-1 text-nowrap" style="font-size: 16px; letter-spacing: -0.3px; line-height: 1.2;">@yield('title', 'Dashboard')</h4>
+                <h4 id="adminPageTitle" class="mb-0 fw-bold text-dark mt-1 text-nowrap" style="font-size: 16px; letter-spacing: -0.3px; line-height: 1.2;">@yield('title', 'Dashboard')</h4>
             </div>
         </div>
 

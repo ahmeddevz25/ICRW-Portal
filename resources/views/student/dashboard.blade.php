@@ -254,8 +254,8 @@
                             @if($user->phone)
                                 <span><i class="fa-brands fa-whatsapp me-1 text-success"></i> {{ $user->phone }}</span>
                             @endif
-                            @if($user->city)
-                                <span><i class="fa-solid fa-location-dot me-1 text-info"></i> {{ $user->city }}</span>
+                            @if($user->education)
+                                <span><i class="fa-solid fa-graduation-cap me-1 text-info"></i> {{ $user->education }}</span>
                             @endif
                         </div>
                     </div>
@@ -515,8 +515,8 @@
                         <input type="text" name="phone" class="form-control" value="{{ old('phone', $user->phone) }}" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-bold text-dark">Address</label>
-                        <input type="text" name="city" class="form-control" value="{{ old('city', $user->city) }}" placeholder="e.g. House 12, Gulberg III, Lahore">
+                        <label class="form-label small fw-bold text-dark">Your Education</label>
+                        <input type="text" name="education" class="form-control" value="{{ old('education', $user->education) }}" placeholder="e.g. BS English, MPhil, O/A-Levels">
                     </div>
                     <hr class="my-3 text-muted">
                     <div id="studentPasswordSection">

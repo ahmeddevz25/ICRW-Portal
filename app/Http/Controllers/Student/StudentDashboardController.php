@@ -16,9 +16,18 @@ class StudentDashboardController extends Controller
     /**
      * Display the Student Virtual Campus & Dashboard.
      */
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
+
+        if (!$user || !$user->is_active) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('home')
+                ->with('error', 'Your student account has been deactivated by the administration. Please contact the Admissions Desk for assistance.');
+        }
 
         // Fetch student's workshop registrations
         $registrations = WorkshopRegistration::with(['workshop.category', 'workshop.creator'])
@@ -61,11 +70,21 @@ class StudentDashboardController extends Controller
     public function updateProfile(Request $request)
     {
         $user = Auth::user();
+
+        if (!$user || !$user->is_active) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('home')
+                ->with('error', 'Your student account has been deactivated by the administration. Please contact the Admissions Desk for assistance.');
+        }
         $hasTempPassword = !empty($user->getTemporaryPassword());
 
         $rules = [
             'name'         => ['required', 'string', 'max:255'],
             'phone'        => ['required', 'string', 'max:30'],
+            'education'    => ['nullable', 'string', 'max:255'],
             'city'         => ['nullable', 'string', 'max:255'],
             'new_password' => ['nullable', 'string', 'min:6', 'confirmed'],
         ];
@@ -81,7 +100,10 @@ class StudentDashboardController extends Controller
 
         $user->name = $validated['name'];
         $user->phone = $validated['phone'];
-        $user->city = $validated['city'] ?? $user->city;
+        $educationInput = $validated['education'] ?? $validated['city'] ?? null;
+        if ($educationInput !== null) {
+            $user->education = trim($educationInput);
+        }
 
         $passwordChanged = false;
         if (!empty($validated['new_password'])) {

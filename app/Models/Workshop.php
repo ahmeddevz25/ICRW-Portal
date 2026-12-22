@@ -92,7 +92,7 @@ class Workshop extends Model
 
     public function getIsSoldOutAttribute(): bool
     {
-        return $this->available_seats <= 0;
+        return false;
     }
 
     public function scopeActive(Builder $query): Builder

@@ -467,10 +467,10 @@
                             </div>
                         </div>
 
-                        {{-- KPI 4: Live Workshops & Seat Fill Rate --}}
+                        {{-- KPI 4: Live Workshops Summary --}}
                         <div class="col-12 col-sm-6 col-xl-3">
                             <div class="icrw-saas-card icrw-kpi-card h-100 p-4">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="d-flex justify-content-between align-items-start mb-3">
                                     <div>
                                         <div class="icrw-kpi-label">Live Masterclasses</div>
                                         <div class="icrw-kpi-value icrw-tabular mt-1">
@@ -482,16 +482,13 @@
                                         <i class="bx bx-video"></i>
                                     </div>
                                 </div>
-                                <div class="mt-2 pt-2 border-top" style="border-color: #f1f5f9 !important;">
-                                    <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 11.5px;">
-                                        <span class="text-muted fw-semibold">Seat Occupancy</span>
-                                        <span class="fw-bold text-dark icrw-tabular">
-                                            {{ $kpis['filled_seats'] ?? 0 }} / {{ $kpis['total_seats'] ?? 0 }} ({{ $kpis['seat_occupancy_pct'] ?? 0 }}%)
-                                        </span>
-                                    </div>
-                                    <div class="icrw-progress-track">
-                                        <div class="icrw-progress-fill" style="width: {{ $kpis['seat_occupancy_pct'] ?? 0 }}%; background: linear-gradient(90deg, #092145 0%, #c5a869 100%);"></div>
-                                    </div>
+                                <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top" style="border-color: #f1f5f9 !important;">
+                                    <span class="small text-muted fw-semibold" style="font-size: 12px;">
+                                        <strong class="text-dark icrw-tabular">{{ number_format($kpis['filled_seats'] ?? 0) }}</strong> active enrollments
+                                    </span>
+                                    <a href="{{ route('workshops.index') }}" class="icrw-soft-pill text-decoration-none" style="background: #f1f5f9; color: #092145;">
+                                        Manage &rarr;
+                                    </a>
                                 </div>
                             </div>
                         </div>

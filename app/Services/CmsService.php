@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Models\CmsPage;
+use App\Models\CmsSection;
 use App\Models\SiteSetting;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class CmsService
 {
@@ -240,6 +242,217 @@ class CmsService
                 ->orderBy('id')
                 ->get(['id', 'title', 'slug']);
         });
+    }
+
+    /**
+     * Locate the master Detailed Faculty Profiles CMS section (single source of truth).
+     */
+    public static function getFacultyProfilesSection(): ?CmsSection
+    {
+        if (!Schema::hasTable('cms_sections')) {
+            return null;
+        }
+
+        return CmsSection::with('page')
+            ->where('section_type', 'faculty_profiles')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Fetch all master faculty profiles from the Faculty page directory.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function getFacultyProfiles(): array
+    {
+        $section = self::getFacultyProfilesSection();
+        if (!$section) {
+            return [];
+        }
+
+        $raw = $section->data['profiles'] ?? [];
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $profiles = [];
+        foreach ($raw as $p) {
+            if (empty($p['name'])) {
+                continue;
+            }
+            $p['anchor'] = !empty($p['anchor']) ? $p['anchor'] : Str::slug($p['name']);
+            $profiles[] = $p;
+        }
+
+        return $profiles;
+    }
+
+    /**
+     * Find a single master faculty profile by its anchor slug (or fuzzy match by name/alias).
+     */
+    public static function getFacultyProfileByAnchor(?string $anchor): ?array
+    {
+        if (empty($anchor)) {
+            return null;
+        }
+
+        $needle = strtolower(trim($anchor));
+        foreach (self::getFacultyProfiles() as $profile) {
+            if (strtolower((string) ($profile['anchor'] ?? '')) === $needle) {
+                return $profile;
+            }
+        }
+
+        // Friendly fallback for legacy short aliases (e.g. 'syrrina', 'amber')
+        foreach (self::getFacultyProfiles() as $profile) {
+            $a = strtolower((string) ($profile['anchor'] ?? ''));
+            $n = strtolower((string) ($profile['name'] ?? ''));
+            if (str_contains($a, $needle) || str_contains($n, $needle)) {
+                return $profile;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the Hero floating faculty card (name, role, modal anchor) dynamically
+     * from the master Faculty Directory when linked by founder_anchor.
+     *
+     * @return array{anchor: string, name: string, role: string}
+     */
+    public static function resolveHeroFaculty(?CmsSection $heroSec = null): array
+    {
+        $anchor = $heroSec?->dataGet('founder_anchor');
+        $fallbackName = $heroSec?->dataGet('founder_name', 'Dr. Syrrina Ahsan Ali Haque');
+        $fallbackRole = $heroSec?->dataGet('founder_role', 'CEO & Founder • Postdoc Fellow (USA)');
+
+        if (!empty($anchor) && $anchor !== 'custom') {
+            $profile = self::getFacultyProfileByAnchor($anchor);
+            if ($profile) {
+                return [
+                    'anchor' => $profile['anchor'],
+                    'name'   => $profile['name'] ?: $fallbackName,
+                    'role'   => $profile['role'] ?: $fallbackRole,
+                ];
+            }
+        }
+
+        // Auto-match by name if founder_anchor not explicitly set yet
+        $matched = self::getFacultyProfileByAnchor($fallbackName);
+        return [
+            'anchor' => $matched['anchor'] ?? 'syrrina',
+            'name'   => $fallbackName,
+            'role'   => $fallbackRole,
+        ];
+    }
+
+    /**
+     * Map a master Faculty Profile into a Home Showcase card structure.
+     */
+    public static function buildShowcaseMemberFromProfile(array $profile, ?array $legacy = null): array
+    {
+        $anchor = !empty($profile['anchor']) ? $profile['anchor'] : Str::slug($profile['name'] ?? 'faculty');
+        $name = $profile['name'] ?? ($legacy['name'] ?? '');
+
+        $affiliation = !empty($profile['position_heading'])
+            ? $profile['position_heading']
+            : (!empty($profile['affiliations'])
+                ? Str::limit(trim((string) $profile['affiliations']), 115)
+                : ($legacy['affiliation'] ?? ''));
+
+        // Prefer profile quote -> legacy quote -> concise opening sentence of biography
+        $quote = trim((string) ($profile['quote'] ?? ''));
+        if ($quote === '' && !empty($legacy['quote'])) {
+            $quote = trim((string) $legacy['quote']);
+        }
+        if ($quote === '' && !empty($profile['bio'])) {
+            $firstPara = trim((string) (preg_split('/\r\n\r\n|\n\n/', trim((string) $profile['bio']))[0] ?? ''));
+            $quote = Str::limit($firstPara, 210);
+        }
+
+        // Prefer profile highlights -> legacy highlights -> concise snippets from publications
+        $highlights = [];
+        if (!empty($profile['highlights']) && is_array($profile['highlights'])) {
+            $highlights = array_values(array_filter(array_map('trim', $profile['highlights'])));
+        } elseif (!empty($legacy['highlights']) && is_array($legacy['highlights'])) {
+            $highlights = array_values(array_filter(array_map('trim', $legacy['highlights'])));
+        } elseif (!empty($profile['publications']) && is_array($profile['publications'])) {
+            foreach (array_slice($profile['publications'], 0, 3) as $pub) {
+                $short = trim((string) explode('—', (string) $pub)[0]);
+                $highlights[] = Str::limit($short, 48);
+            }
+        }
+
+        return [
+            'anchor'      => $anchor,
+            'name'        => $name,
+            'role'        => $profile['role'] ?? ($legacy['role'] ?? ''),
+            'affiliation' => $affiliation,
+            'image'       => $profile['image'] ?? ($legacy['image'] ?? null),
+            'image_alt'   => !empty($profile['image_alt']) ? $profile['image_alt'] : $name,
+            'quote'       => $quote,
+            'highlights'  => $highlights,
+        ];
+    }
+
+    /**
+     * Resolve Home page faculty showcase cards dynamically from master Faculty Profiles
+     * based on the admin's checked selections.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function resolveHomeFacultyMembers(?CmsSection $facultySec = null): array
+    {
+        $profiles = self::getFacultyProfiles();
+        $sectionData = ($facultySec && is_array($facultySec->data)) ? $facultySec->data : [];
+        $legacyMembers = is_array($sectionData['members'] ?? null) ? $sectionData['members'] : [];
+
+        // If no master profiles exist yet, fall back to any stored showcase members
+        if (empty($profiles)) {
+            return $legacyMembers;
+        }
+
+        $legacyByAnchor = [];
+        foreach ($legacyMembers as $lm) {
+            if (!empty($lm['name'])) {
+                $k = !empty($lm['anchor']) ? $lm['anchor'] : Str::slug($lm['name']);
+                $legacyByAnchor[$k] = $lm;
+            }
+        }
+
+        $profilesByAnchor = [];
+        foreach ($profiles as $p) {
+            $profilesByAnchor[$p['anchor']] = $p;
+        }
+
+        // Explicit checkbox selection takes priority (even if intentionally empty)
+        if (array_key_exists('selected_faculty_anchors', $sectionData)) {
+            $selectedAnchors = is_array($sectionData['selected_faculty_anchors'])
+                ? $sectionData['selected_faculty_anchors']
+                : [];
+        } elseif (!empty($legacyByAnchor)) {
+            // Backwards compatibility: pre-select members already present in showcase
+            $selectedAnchors = array_keys($legacyByAnchor);
+        } else {
+            // Default: all faculty profiles
+            $selectedAnchors = array_keys($profilesByAnchor);
+        }
+
+        $resolved = [];
+        foreach ($selectedAnchors as $anchor) {
+            if (isset($profilesByAnchor[$anchor])) {
+                $resolved[] = self::buildShowcaseMemberFromProfile(
+                    $profilesByAnchor[$anchor],
+                    $legacyByAnchor[$anchor] ?? null
+                );
+            } elseif (isset($legacyByAnchor[$anchor])) {
+                $resolved[] = $legacyByAnchor[$anchor];
+            }
+        }
+
+        return $resolved;
     }
 
     public static function clearPageCache(string $slug): void

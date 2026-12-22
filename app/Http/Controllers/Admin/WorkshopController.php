@@ -3,10 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\WorkshopScheduleChangedMail;
+use App\Models\CurriculumTopic;
 use App\Models\Workshop;
 use App\Models\WorkshopCategory;
 use App\Models\User;
+use App\Services\CmsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use App\Helpers\ActivityLogger;
 
@@ -35,6 +40,7 @@ class WorkshopController extends Controller
                     $q->where('title', $like, "%{$search}%")
                       ->orWhere('code', $like, "%{$search}%")
                       ->orWhere('workshop_type', $like, "%{$search}%")
+                      ->orWhere('instructor_name', $like, "%{$search}%")
                       ->orWhereHas('category', fn($cq) => $cq->where('name', $like, "%{$search}%"))
                       ->orWhereHas('creator', fn($uq) => $uq->where('name', $like, "%{$search}%"));
                 });
@@ -69,21 +75,26 @@ class WorkshopController extends Controller
                     </span>
                     <small class="text-muted d-block mt-0.5" style="font-size: 11px;">' . e($ws->workshop_type) . '</small>';
 
-                // Author / Creator
+                // Faculty Lead / Instructor
+                $displayInstructor = $ws->instructor_name ?: ($ws->creator->name ?? 'System Admin');
+                $avatarHtml = !empty($ws->instructor_avatar)
+                    ? '<img src="' . e(cms_image($ws->instructor_avatar)) . '" alt="" class="rounded-circle border" style="width:28px; height:28px; object-fit:cover;">'
+                    : '<div class="avatar avatar-xs bg-label-dark rounded-circle d-flex align-items-center justify-content-center" style="width:28px; height:28px; font-size:11px; font-weight:700;">' . strtoupper(substr($displayInstructor, 0, 1)) . '</div>';
                 $authorHtml = '
-                    <div class="d-flex align-items-center gap-1.5">
-                        <div class="avatar avatar-xs bg-label-dark rounded-circle d-flex align-items-center justify-content-center" style="width:26px; height:26px; font-size:11px; font-weight:700;">
-                            ' . strtoupper(substr($ws->creator->name ?? 'A', 0, 1)) . '
+                    <div class="d-flex align-items-center gap-2">
+                        ' . $avatarHtml . '
+                        <div>
+                            <span class="small fw-semibold text-dark d-block" style="line-height:1.2;">' . e($displayInstructor) . '</span>
+                            ' . (!empty($ws->instructor_title) ? '<span class="text-muted d-block" style="font-size:10.5px; line-height:1.2;">' . e(Str::limit($ws->instructor_title, 34)) . '</span>' : '') . '
                         </div>
-                        <span class="small fw-semibold text-dark">' . e($ws->creator->name ?? 'System Admin') . '</span>
                     </div>';
 
-                // Fee & Seats
+                // Fee & Enrolled
                 $feeHtml = '
                     <div>
                         <span class="fw-bold text-dark">PKR ' . number_format($ws->fee, 0) . '</span>
                         <div class="small text-muted" style="font-size: 11px;">
-                            Seats: <strong class="text-primary">' . $ws->enrolled_count . '</strong> / ' . $ws->total_seats . '
+                            Enrolled: <strong class="text-primary">' . $ws->enrolled_count . '</strong>
                         </div>
                     </div>';
 
@@ -145,15 +156,29 @@ class WorkshopController extends Controller
         if ($authors->isEmpty()) {
             $authors = User::take(5)->get();
         }
+        $facultyProfiles = CmsService::getFacultyProfiles();
+        $facultyProfilesSection = CmsService::getFacultyProfilesSection();
+        $curriculumTopics = CurriculumTopic::with('category')
+            ->where('is_active', true)
+            ->orderBy('category_id')
+            ->orderBy('sort_order')
+            ->get();
 
         $kpis = [
-            'total'      => Workshop::count(),
-            'active'     => Workshop::where('is_active', true)->count(),
-            'featured'   => Workshop::where('is_featured', true)->count(),
-            'total_seats'=> Workshop::sum('total_seats'),
+            'total'             => Workshop::count(),
+            'active'            => Workshop::where('is_active', true)->count(),
+            'featured'          => Workshop::where('is_featured', true)->count(),
+            'total_enrollments' => \App\Models\WorkshopRegistration::where('payment_status', '!=', 'rejected')->count(),
         ];
 
-        return view('admin.workshops.index', compact('categories', 'authors', 'kpis'));
+        return view('admin.workshops.index', compact(
+            'categories',
+            'authors',
+            'facultyProfiles',
+            'facultyProfilesSection',
+            'curriculumTopics',
+            'kpis'
+        ));
     }
 
     public function show($id)
@@ -169,8 +194,9 @@ class WorkshopController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'category_id'   => ['required', 'exists:workshop_categories,id'],
-            'created_by'    => ['nullable', 'exists:users,id'],
+            'category_id'      => ['required', 'exists:workshop_categories,id'],
+            'created_by'       => ['nullable', 'exists:users,id'],
+            'faculty_anchor'   => ['nullable', 'string', 'max:150'],
             'instructor_name'  => ['nullable', 'string', 'max:255'],
             'instructor_title' => ['nullable', 'string', 'max:255'],
             'instructor_avatar'=> ['nullable', 'string', 'max:255'],
@@ -178,7 +204,7 @@ class WorkshopController extends Controller
             'workshop_type' => ['required', 'string', 'max:100'],
             'code'          => ['nullable', 'string', 'max:50'],
             'fee'           => ['required', 'numeric', 'min:0'],
-            'total_seats'   => ['required', 'integer', 'min:1'],
+            'total_seats'   => ['nullable', 'integer', 'min:1'],
             'duration'      => ['required', 'string', 'max:100'],
             'schedule_time' => ['required', 'string', 'max:150'],
             'venue_or_link' => ['nullable', 'string', 'max:255'],
@@ -221,11 +247,22 @@ class WorkshopController extends Controller
             default        => 'index/images/custom/track_creative.jpg',
         };
 
-        // Determine Instructor details if created_by is provided
+        // Resolve Instructor details: Master Faculty Directory (faculty_anchor) -> explicit fields -> creator user
+        $facultyProfile = !empty($validated['faculty_anchor'])
+            ? CmsService::getFacultyProfileByAnchor($validated['faculty_anchor'])
+            : null;
         $creatorUser = !empty($validated['created_by']) ? User::find($validated['created_by']) : null;
-        $instructorName = !empty($validated['instructor_name']) ? $validated['instructor_name'] : ($creatorUser?->name ?? 'Dr. Syrrina Ahsan Ali Haque');
-        $instructorTitle = !empty($validated['instructor_title']) ? $validated['instructor_title'] : ($creatorUser?->id == 2 || str_contains(strtolower($instructorName), 'syrrina') ? 'CEO & Founder • Postdoc Fellow (USA)' : ($creatorUser?->id == 3 || str_contains(strtolower($instructorName), 'amber') ? 'Head of ICT, STEM & Assistive Tech • Canada' : 'ICRW Faculty'));
-        $instructorAvatar = !empty($validated['instructor_avatar']) ? $validated['instructor_avatar'] : ($creatorUser?->avatar ?: (str_contains(strtolower($instructorName), 'amber') ? 'index/assets/faculty_amber.jpg' : 'index/assets/faculty_syrrina.jpg'));
+
+        if ($facultyProfile) {
+            $instructorName = $facultyProfile['name'];
+            $instructorTitle = !empty($facultyProfile['role']) ? $facultyProfile['role'] : 'ICRW Faculty';
+            $instructorAvatar = !empty($facultyProfile['image']) ? $facultyProfile['image'] : 'index/assets/faculty_syrrina.jpg';
+        } else {
+            $instructorName = !empty($validated['instructor_name']) ? $validated['instructor_name'] : ($creatorUser?->name ?? 'Dr. Syrrina Ahsan Ali Haque');
+            $matchedByName = CmsService::getFacultyProfileByAnchor($instructorName);
+            $instructorTitle = !empty($validated['instructor_title']) ? $validated['instructor_title'] : ($matchedByName['role'] ?? 'ICRW Faculty');
+            $instructorAvatar = !empty($validated['instructor_avatar']) ? $validated['instructor_avatar'] : ($matchedByName['image'] ?? ($creatorUser?->avatar ?: 'index/assets/faculty_syrrina.jpg'));
+        }
 
         $workshop = Workshop::create([
             'category_id'       => $validated['category_id'],
@@ -243,7 +280,7 @@ class WorkshopController extends Controller
             'schedule_time'     => $validated['schedule_time'],
             'duration'          => $validated['duration'],
             'fee'               => $validated['fee'],
-            'total_seats'       => $validated['total_seats'],
+            'total_seats'       => (int) ($validated['total_seats'] ?? 9999),
             'venue_or_link'     => $validated['venue_or_link'] ?? 'Live Interactive Zoom Room',
             'zoom_link'         => $validated['zoom_link'] ?? 'https://zoom.us/j/9876543210',
             'zoom_passcode'     => $validated['zoom_passcode'] ?? 'ICRW-2026',
@@ -268,32 +305,36 @@ class WorkshopController extends Controller
     public function update(Request $request, $id)
     {
         $workshop = Workshop::findOrFail($id);
+        $oldSchedule = trim((string) $workshop->schedule_time);
+        $oldDuration = trim((string) $workshop->duration);
 
         $validated = $request->validate([
-            'category_id'   => ['required', 'exists:workshop_categories,id'],
-            'created_by'    => ['nullable', 'exists:users,id'],
-            'instructor_name'  => ['nullable', 'string', 'max:255'],
-            'instructor_title' => ['nullable', 'string', 'max:255'],
-            'instructor_avatar'=> ['nullable', 'string', 'max:255'],
-            'title'         => ['required', 'string', 'max:255'],
-            'workshop_type' => ['required', 'string', 'max:100'],
-            'code'          => ['nullable', 'string', 'max:50'],
-            'fee'           => ['required', 'numeric', 'min:0'],
-            'total_seats'   => ['required', 'integer', 'min:1'],
-            'duration'      => ['required', 'string', 'max:100'],
-            'schedule_time' => ['required', 'string', 'max:150'],
-            'venue_or_link' => ['nullable', 'string', 'max:255'],
-            'zoom_link'     => ['nullable', 'string', 'max:255'],
-            'zoom_passcode' => ['nullable', 'string', 'max:100'],
-            'lead_summary'  => ['required', 'string'],
-            'overview'      => ['nullable', 'string'],
-            'audience'      => ['nullable', 'string'],
-            'is_featured'   => ['nullable', 'boolean'],
-            'is_active'     => ['nullable', 'boolean'],
-            'status'        => ['nullable', 'string'],
-            'modules'       => ['nullable', 'array'],
-            'outcomes'      => ['nullable', 'array'],
-            'takeaways'     => ['nullable', 'array'],
+            'category_id'            => ['required', 'exists:workshop_categories,id'],
+            'created_by'             => ['nullable', 'exists:users,id'],
+            'faculty_anchor'         => ['nullable', 'string', 'max:150'],
+            'instructor_name'        => ['nullable', 'string', 'max:255'],
+            'instructor_title'       => ['nullable', 'string', 'max:255'],
+            'instructor_avatar'      => ['nullable', 'string', 'max:255'],
+            'title'                  => ['required', 'string', 'max:255'],
+            'workshop_type'          => ['required', 'string', 'max:100'],
+            'code'                   => ['nullable', 'string', 'max:50'],
+            'fee'                    => ['required', 'numeric', 'min:0'],
+            'total_seats'            => ['nullable', 'integer', 'min:1'],
+            'duration'               => ['required', 'string', 'max:100'],
+            'schedule_time'          => ['required', 'string', 'max:150'],
+            'venue_or_link'          => ['nullable', 'string', 'max:255'],
+            'zoom_link'              => ['nullable', 'string', 'max:255'],
+            'zoom_passcode'          => ['nullable', 'string', 'max:100'],
+            'lead_summary'           => ['required', 'string'],
+            'overview'               => ['nullable', 'string'],
+            'audience'               => ['nullable', 'string'],
+            'is_featured'            => ['nullable', 'boolean'],
+            'is_active'              => ['nullable', 'boolean'],
+            'notify_schedule_change' => ['nullable', 'boolean'],
+            'status'                 => ['nullable', 'string'],
+            'modules'                => ['nullable', 'array'],
+            'outcomes'               => ['nullable', 'array'],
+            'takeaways'              => ['nullable', 'array'],
         ]);
 
         $updateData = [
@@ -305,7 +346,7 @@ class WorkshopController extends Controller
             'schedule_time' => $validated['schedule_time'],
             'duration'      => $validated['duration'],
             'fee'           => $validated['fee'],
-            'total_seats'   => $validated['total_seats'],
+            'total_seats'   => (int) ($validated['total_seats'] ?? $workshop->total_seats ?? 9999),
             'venue_or_link' => $validated['venue_or_link'] ?? $workshop->venue_or_link,
             'zoom_link'     => $validated['zoom_link'] ?? $workshop->zoom_link,
             'zoom_passcode' => $validated['zoom_passcode'] ?? $workshop->zoom_passcode,
@@ -318,13 +359,21 @@ class WorkshopController extends Controller
             'status'        => $validated['status'] ?? $workshop->status,
         ];
 
-        if (!empty($validated['created_by'])) {
+        if (!empty($validated['faculty_anchor'])) {
+            $facultyProfile = CmsService::getFacultyProfileByAnchor($validated['faculty_anchor']);
+            if ($facultyProfile) {
+                $updateData['instructor_name'] = $facultyProfile['name'];
+                $updateData['instructor_title'] = !empty($facultyProfile['role']) ? $facultyProfile['role'] : 'ICRW Faculty';
+                $updateData['instructor_avatar'] = !empty($facultyProfile['image']) ? $facultyProfile['image'] : ($workshop->instructor_avatar ?: 'index/assets/faculty_syrrina.jpg');
+            }
+        } elseif (!empty($validated['created_by'])) {
             $creatorUser = User::find($validated['created_by']);
             $updateData['created_by'] = $validated['created_by'];
             if (empty($validated['instructor_name']) && $creatorUser) {
+                $matchedProfile = CmsService::getFacultyProfileByAnchor($creatorUser->name);
                 $updateData['instructor_name'] = $creatorUser->name;
-                $updateData['instructor_avatar'] = $creatorUser->avatar ?: 'index/assets/faculty_syrrina.jpg';
-                $updateData['instructor_title'] = str_contains(strtolower($creatorUser->name), 'syrrina') ? 'CEO & Founder • Postdoc Fellow (USA)' : 'Head of ICT, STEM & Assistive Tech • Canada';
+                $updateData['instructor_avatar'] = $matchedProfile['image'] ?? ($creatorUser->avatar ?: 'index/assets/faculty_syrrina.jpg');
+                $updateData['instructor_title'] = $matchedProfile['role'] ?? 'ICRW Faculty';
             }
         }
 
@@ -343,13 +392,88 @@ class WorkshopController extends Controller
         }
 
         $workshop->update($updateData);
+        $workshop->refresh();
+
+        $newSchedule = trim((string) $workshop->schedule_time);
+        $newDuration = trim((string) $workshop->duration);
+        $scheduleChanged = ($oldSchedule !== $newSchedule) || ($oldDuration !== $newDuration);
+        $shouldNotify = $request->has('notify_schedule_change')
+            ? $request->boolean('notify_schedule_change')
+            : true;
+
+        $notifiedCount = 0;
+        $failedCount = 0;
+
+        if ($scheduleChanged && $shouldNotify) {
+            $registrations = $workshop->registrations()
+                ->where(function ($q) {
+                    $q->whereNull('payment_status')
+                      ->orWhere('payment_status', '!=', 'rejected');
+                })
+                ->where(function ($q) {
+                    $q->whereNull('enrollment_status')
+                      ->orWhere('enrollment_status', '!=', 'cancelled');
+                })
+                ->get()
+                ->filter(fn($reg) => !empty($reg->student_email))
+                ->unique(fn($reg) => strtolower(trim((string) $reg->student_email)));
+
+            foreach ($registrations as $registration) {
+                try {
+                    Mail::to(trim((string) $registration->student_email))->send(
+                        new WorkshopScheduleChangedMail($registration, $oldSchedule, $newSchedule, $oldDuration)
+                    );
+                    $notifiedCount++;
+                } catch (\Throwable $e) {
+                    $failedCount++;
+                    Log::warning('Failed to send workshop schedule update email', [
+                        'workshop_id'     => $workshop->id,
+                        'registration_id' => $registration->id,
+                        'email'           => $registration->student_email,
+                        'error'           => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            if ($notifiedCount > 0) {
+                ActivityLogger::log(
+                    'Workshops',
+                    'NOTIFY',
+                    "Sent schedule update email for '{$workshop->title}' ({$oldSchedule} -> {$newSchedule}) to {$notifiedCount} enrolled student(s)."
+                );
+            }
+        }
+
+        Log::info('Workshop update schedule check', [
+            'workshop_id'      => $workshop->id,
+            'old_schedule'     => $oldSchedule,
+            'new_schedule'     => $newSchedule,
+            'schedule_changed' => $scheduleChanged,
+            'should_notify'    => $shouldNotify,
+            'notified_count'   => $notifiedCount,
+            'failed_count'     => $failedCount,
+        ]);
 
         ActivityLogger::log('Workshops', 'UPDATE', "Updated masterclass and syllabus for: {$workshop->title}");
 
+        $message = "Masterclass '{$workshop->title}' successfully updated.";
+        if ($notifiedCount > 0) {
+            $studentLabel = $notifiedCount === 1 ? 'enrolled student' : 'enrolled students';
+            $message .= " Schedule update email sent to {$notifiedCount} {$studentLabel}.";
+            if ($failedCount > 0) {
+                $message .= " ({$failedCount} email(s) could not be delivered.)";
+            }
+        } elseif ($scheduleChanged && $shouldNotify && $failedCount > 0) {
+            $message .= " Schedule changed, but email delivery failed for {$failedCount} student(s).";
+        }
+
         return response()->json([
-            'success' => true,
-            'message' => "Masterclass '{$workshop->title}' successfully updated.",
-            'data'    => $workshop,
+            'success'          => true,
+            'message'          => $message,
+            'schedule_changed' => $scheduleChanged,
+            'notified_count'   => $notifiedCount,
+            'failed_count'     => $failedCount,
+            'data'             => $workshop,
         ]);
     }
 

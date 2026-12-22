@@ -3,7 +3,9 @@
 namespace App\Traits;
 
 use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Request;
 
 trait LogsActivity
@@ -34,17 +36,26 @@ trait LogsActivity
         $module = class_basename($model);
         $identifier = $model->name ?? $model->title ?? $model->email ?? '#' . $model->getKey();
 
-        ActivityLog::create([
-            'user_id'     => Auth::id(),
-            'module'      => $module,
-            'action'      => $action,
-            'description' => "{$action} {$module} [{$identifier}]",
-            'old_values'  => $oldValues,
-            'new_values'  => $newValues,
-            'ip_address'  => Request::ip(),
-            'user_agent'  => Request::userAgent(),
-            'created_at'  => now(),
-        ]);
+        $actorId = Auth::id();
+        if ($actorId !== null && !User::whereKey($actorId)->exists()) {
+            $actorId = null;
+        }
+
+        try {
+            ActivityLog::create([
+                'user_id'     => $actorId,
+                'module'      => $module,
+                'action'      => $action,
+                'description' => "{$action} {$module} [{$identifier}]",
+                'old_values'  => $oldValues,
+                'new_values'  => $newValues,
+                'ip_address'  => Request::ip(),
+                'user_agent'  => Request::userAgent(),
+                'created_at'  => now(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('LogsActivity skipped due to error: ' . $e->getMessage());
+        }
     }
 
     protected static function filterSensitive(?array $attributes): ?array

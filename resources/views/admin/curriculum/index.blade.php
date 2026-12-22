@@ -181,17 +181,13 @@
                                     <label class="form-label small fw-bold">Topic Type / Badge <span class="text-danger">*</span></label>
                                     <input type="text" name="topic_type" id="topic_type" class="form-control" placeholder="e.g. Memoir Masterclass" required>
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <label class="form-label small fw-bold">Schedule Label</label>
                                     <input type="text" name="schedule_label" id="topic_schedule_label" class="form-control" placeholder="e.g. Tuesday • 7:00 PM PKT">
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <label class="form-label small fw-bold">Duration Label</label>
                                     <input type="text" name="duration_label" id="topic_duration_label" class="form-control" value="2-Hour Live Interactive Masterclass">
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label small fw-bold">Cohort Seats Label</label>
-                                    <input type="text" name="seats_label" id="topic_seats_label" class="form-control" value="Limited to 20 Seats">
                                 </div>
                                 <div class="col-12">
                                     <label class="form-label small fw-bold">Lead Summary / One-liner <span class="text-danger">*</span></label>

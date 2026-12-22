@@ -67,12 +67,35 @@ class UserController extends Controller
                     ? '<span class="badge bg-label-warning fw-bold">' . e($roleName) . '</span>'
                     : '<span class="badge bg-label-primary">' . e($roleName) . '</span>';
 
-                $statusBadge = $u->is_active
-                    ? '<span class="badge bg-label-success">Active</span>'
-                    : '<span class="badge bg-label-danger">Inactive</span>';
-
                 $deleteUrl = route('users.destroy', $u->id);
+                $toggleUrl = route('users.toggle-status', $u->id);
                 $isSelf = $u->id === Auth::id();
+
+                if ($isSelf) {
+                    $statusBadge = '
+                        <div class="d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill" style="background: #ecfdf5; border: 1px solid #a7f3d0; font-size: 11.5px; font-weight: 600; color: #047857;" title="Your active admin account">
+                            <i class="bx bx-lock-alt" style="font-size: 13px;"></i>
+                            <span>Active</span>
+                        </div>';
+                } else {
+                    $checked = $u->is_active ? 'checked' : '';
+                    $labelColor = $u->is_active ? '#047857' : '#b91c1c';
+                    $labelBg = $u->is_active ? '#ecfdf5' : '#fef2f2';
+                    $labelBorder = $u->is_active ? '#a7f3d0' : '#fecaca';
+                    $labelText = $u->is_active ? 'Active' : 'Inactive';
+                    $statusBadge = '
+                        <div class="d-inline-flex align-items-center gap-2 px-2.5 py-1 rounded-pill user-status-pill" style="background: ' . $labelBg . '; border: 1px solid ' . $labelBorder . '; transition: all 0.2s ease;">
+                            <div class="form-check form-switch m-0 p-0 d-flex align-items-center" style="min-height: auto;">
+                                <input class="form-check-input m-0 toggle-user-status-switch" type="checkbox" role="switch"
+                                    data-url="' . $toggleUrl . '"
+                                    data-name="' . e($u->name) . '"
+                                    ' . $checked . '
+                                    style="cursor: pointer; width: 2.2rem; height: 1.15rem;"
+                                    title="Switch to ' . ($u->is_active ? 'deactivate' : 'activate') . ' ' . e($u->name) . '">
+                            </div>
+                            <span class="fw-semibold user-status-label" style="font-size: 11.5px; color: ' . $labelColor . '; min-width: 48px; text-align: left;">' . $labelText . '</span>
+                        </div>';
+                }
 
                 $actions = '
                     <div class="d-flex justify-content-center gap-2">
@@ -223,7 +246,7 @@ class UserController extends Controller
             'name'      => $validated['name'],
             'email'     => $validated['email'],
             'phone'     => $validated['phone'] ?? null,
-            'is_active' => $user->id === Auth::id() ? true : $request->boolean('is_active', true),
+            'is_active' => $user->id === Auth::id() ? true : $request->boolean('is_active', false),
         ];
 
         if (!empty($validated['password'])) {
@@ -290,13 +313,19 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', "User '{$name}' was deleted permanently.");
     }
 
-    public function toggleStatus(User $user)
+    public function toggleStatus(Request $request, User $user)
     {
         if ($user->id === Auth::id()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'You cannot deactivate your own account.'], 403);
+            }
             return back()->with('error', 'You cannot deactivate your own account.');
         }
 
         if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'Forbidden: Only a Super Administrator can change a Super Admin account status.'], 403);
+            }
             return back()->with('error', 'Forbidden: Only a Super Administrator can change a Super Admin account status.');
         }
 
@@ -305,6 +334,14 @@ class UserController extends Controller
 
         $statusText = $user->is_active ? 'activated' : 'deactivated';
         ActivityLogger::log('Users', 'STATUS_CHANGE', "User account {$user->name} was {$statusText}.");
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success'   => true,
+                'is_active' => (bool) $user->is_active,
+                'message'   => "User '{$user->name}' has been {$statusText}.",
+            ]);
+        }
 
         return back()->with('success', "User '{$user->name}' has been {$statusText}.");
     }

@@ -31,8 +31,25 @@ class StudentAuthController extends Controller
             ], 422);
         }
 
+        $normalizedEmail = strtolower(trim($request->input('email')));
+
+        // Explicitly block deactivated / inactive accounts with a clear message
+        $existingUser = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
+        if ($existingUser && !$existingUser->is_active) {
+            $inactiveMsg = 'Your student account has been deactivated by the administration. Please contact the Admissions Desk for assistance.';
+
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $inactiveMsg,
+                ], 403);
+            }
+
+            return back()->withErrors(['email' => $inactiveMsg])->withInput();
+        }
+
         $credentials = [
-            'email'     => strtolower(trim($request->input('email'))),
+            'email'     => $normalizedEmail,
             'password'  => $request->input('password'),
             'is_active' => true,
         ];
@@ -87,9 +104,10 @@ class StudentAuthController extends Controller
         $validator = Validator::make($request->all(), [
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone'    => ['required', 'string', 'max:30'],
-            'city'     => ['nullable', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:6'],
+            'phone'     => ['required', 'string', 'max:30'],
+            'education' => ['nullable', 'string', 'max:255'],
+            'city'      => ['nullable', 'string', 'max:255'],
+            'password'  => ['required', 'string', 'min:6'],
         ], [
             'email.unique'     => 'This email address is already registered. Please sign in instead.',
             'password.min'     => 'Your chosen password must be at least 6 characters long.',
@@ -104,11 +122,13 @@ class StudentAuthController extends Controller
             ], 422);
         }
 
+        $educationVal = trim((string) ($request->input('education') ?? $request->input('city') ?? ''));
+
         $user = User::create([
             'name'          => trim($request->input('name')),
             'email'         => strtolower(trim($request->input('email'))),
             'phone'         => trim($request->input('phone')),
-            'city'          => trim($request->input('city')),
+            'education'     => $educationVal !== '' ? $educationVal : null,
             'password'      => Hash::make($request->input('password')),
             'is_active'     => true,
             'last_login_at' => now(),

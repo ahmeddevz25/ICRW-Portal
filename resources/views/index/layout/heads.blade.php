@@ -136,7 +136,9 @@
 <link rel="shortcut icon" href="{{ $faviconUrl }}" type="image/png">
 <link rel="icon" href="{{ $faviconUrl }}" type="image/png">
 
+<meta name="icrw-spa-styles-start" content="1">
 @stack('styles')
+<meta name="icrw-spa-styles-end" content="1">
 
 <script>
   // Lock scrollbar while preloader is active & prime reveal animation state

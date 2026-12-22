@@ -151,11 +151,11 @@ class WorkshopSystemTest extends TestCase
     {
         // 1. Student Registration
         $regPayload = [
-            'name'     => 'Zainab Qasim',
-            'email'    => 'zainab.qasim@example.com',
-            'phone'    => '03011234567',
-            'city'     => 'Lahore',
-            'password' => 'Secret@123',
+            'name'      => 'Zainab Qasim',
+            'email'     => 'zainab.qasim@example.com',
+            'phone'     => '03011234567',
+            'education' => 'BS English',
+            'password'  => 'Secret@123',
         ];
 
         $regResponse = $this->postJson(route('student.register'), $regPayload);
@@ -163,9 +163,9 @@ class WorkshopSystemTest extends TestCase
         $regResponse->assertJson(['success' => true]);
 
         $this->assertDatabaseHas('users', [
-            'email' => 'zainab.qasim@example.com',
-            'name'  => 'Zainab Qasim',
-            'city'  => 'Lahore',
+            'email'     => 'zainab.qasim@example.com',
+            'name'      => 'Zainab Qasim',
+            'education' => 'BS English',
         ]);
 
         $user = User::where('email', 'zainab.qasim@example.com')->first();
@@ -190,7 +190,7 @@ class WorkshopSystemTest extends TestCase
             'name'      => 'Ali Raza',
             'email'     => 'ali.raza@example.com',
             'phone'     => '03221234567',
-            'city'      => 'Karachi',
+            'education' => 'MPhil Literature',
             'password'  => bcrypt('Secret@123'),
             'is_active' => true,
         ]);
@@ -243,9 +243,9 @@ class WorkshopSystemTest extends TestCase
             'workshop_id'    => $workshop->id,
             'student_name'   => 'Fatima Zahra',
             'student_email'  => 'fatima.zahra@example.com',
-            'student_phone'  => '03009876543',
-            'student_city'   => 'Islamabad',
-            'payment_method' => 'easypaisa',
+            'student_phone'     => '03009876543',
+            'student_education' => 'MPhil English',
+            'payment_method'    => 'easypaisa',
             'transaction_id' => 'EP-987654321',
         ];
 
@@ -256,10 +256,10 @@ class WorkshopSystemTest extends TestCase
 
         // Verify Student Account Created in users table with student role
         $this->assertDatabaseHas('users', [
-            'email' => 'fatima.zahra@example.com',
-            'name'  => 'Fatima Zahra',
-            'phone' => '03009876543',
-            'city'  => 'Islamabad',
+            'email'     => 'fatima.zahra@example.com',
+            'name'      => 'Fatima Zahra',
+            'phone'     => '03009876543',
+            'education' => 'MPhil English',
         ]);
 
         $user = User::where('email', 'fatima.zahra@example.com')->first();
@@ -278,7 +278,7 @@ class WorkshopSystemTest extends TestCase
         $updateResponse = $this->actingAs($user)->post(route('student.profile.update'), [
             'name'                      => 'Fatima Zahra',
             'phone'                     => '03009876543',
-            'city'                      => 'Islamabad',
+            'education'                 => 'MPhil English',
             'new_password'              => 'MyNewPass123',
             'new_password_confirmation' => 'MyNewPass123',
         ]);
@@ -316,7 +316,7 @@ class WorkshopSystemTest extends TestCase
             'student_name'      => 'Bilal Khan',
             'student_email'     => 'bilal.khan@example.com',
             'student_phone'     => '03211234567',
-            'student_city'      => 'Lahore',
+            'student_education' => 'BSCS',
             'payment_method'    => 'bank_transfer',
             'payment_amount'    => $workshop->fee,
             'transaction_id'    => 'MB-55443322',
@@ -345,7 +345,7 @@ class WorkshopSystemTest extends TestCase
             'student_name'      => 'Sana Tariq',
             'student_email'     => 'sana.tariq@example.com',
             'student_phone'     => '03001112233',
-            'student_city'      => 'Karachi',
+            'student_education' => 'BA English',
             'payment_method'    => 'bank_transfer',
             'payment_amount'    => $workshop->fee,
             'payment_status'    => 'pending',
@@ -418,5 +418,254 @@ class WorkshopSystemTest extends TestCase
         $homeResponse->assertSee('Second Creative Carousel Masterclass');
         $homeResponse->assertSee('spotlight-tab-count');
         $homeResponse->assertSee('swCarouselControls');
+    }
+
+    public function test_live_workshop_selects_faculty_lead_from_master_faculty_directory()
+    {
+        // 1. Add a new faculty member in the Faculty & Leadership master directory
+        $facultySec = \App\Services\CmsService::getFacultyProfilesSection();
+        $this->assertNotNull($facultySec);
+
+        $data = $facultySec->data ?? [];
+        $data['profiles'][] = [
+            'anchor'           => 'dr-bilal',
+            'name'             => 'Dr. Bilal Qureshi',
+            'role'             => 'Director of Academic Editing • UK',
+            'image'            => 'index/assets/faculty_syrrina.jpg',
+            'position_heading' => 'Senior Editor, London Literary Review',
+            'bio'              => 'Specializes in scholarly manuscript editing and journal peer review.',
+        ];
+        $facultySec->update(['data' => $data]);
+
+        // 2. Open Live Workshops page -> new faculty member & curriculum topics appear in dropdowns
+        $indexRes = $this->actingAs($this->superAdmin)->get(route('workshops.index'));
+        $indexRes->assertStatus(200);
+        $indexRes->assertSee('Dr. Bilal Qureshi');
+        $indexRes->assertSee('ws_curriculum_preset');
+
+        // 3. Create Live Workshop using only faculty_anchor -> instructor details auto-sync
+        $createRes = $this->actingAs($this->superAdmin)
+            ->postJson(route('workshops.store'), [
+                'category_id'    => $this->category->id,
+                'faculty_anchor' => 'dr-bilal',
+                'title'          => 'Scholarly Peer Review Masterclass',
+                'code'           => 'WS-LIVE-BILAL01',
+                'workshop_type'  => 'Editorial Clinic',
+                'lead_summary'   => 'Master peer-review response letters and revisions.',
+                'schedule_time'  => 'Sunday • 6:00 PM PKT',
+                'duration'       => '120-Min Live Intensive',
+                'fee'            => 4000,
+                'total_seats'    => 20,
+                'is_featured'    => 1,
+                'is_active'      => 1,
+            ]);
+
+        $createRes->assertStatus(200)->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('workshops', [
+            'code'             => 'WS-LIVE-BILAL01',
+            'instructor_name'  => 'Dr. Bilal Qureshi',
+            'instructor_title' => 'Director of Academic Editing • UK',
+        ]);
+    }
+
+    public function test_changing_workshop_schedule_emails_enrolled_students_with_proper_access_control()
+    {
+        Mail::fake();
+
+        $workshop = Workshop::where('is_active', true)->firstOrFail();
+        $oldSchedule = $workshop->schedule_time;
+        $newSchedule = 'Sunday, Dec 6 • 7:30 PM – 9:30 PM PKT';
+
+        // Seed 3 registrations: 1 verified, 1 pending, 1 rejected
+        WorkshopRegistration::create([
+            'workshop_id'       => $workshop->id,
+            'student_name'      => 'Verified Student',
+            'student_email'     => 'verified.student@example.com',
+            'student_phone'     => '03001111111',
+            'payment_method'    => 'easypaisa',
+            'payment_amount'    => $workshop->fee,
+            'payment_status'    => 'verified',
+            'enrollment_status' => 'confirmed',
+        ]);
+
+        WorkshopRegistration::create([
+            'workshop_id'       => $workshop->id,
+            'student_name'      => 'Pending Student',
+            'student_email'     => 'pending.student@example.com',
+            'student_phone'     => '03002222222',
+            'payment_method'    => 'jazzcash',
+            'payment_amount'    => $workshop->fee,
+            'payment_status'    => 'pending',
+            'enrollment_status' => 'pending',
+        ]);
+
+        WorkshopRegistration::create([
+            'workshop_id'       => $workshop->id,
+            'student_name'      => 'Rejected Student',
+            'student_email'     => 'rejected.student@example.com',
+            'student_phone'     => '03003333333',
+            'payment_method'    => 'bank_transfer',
+            'payment_amount'    => $workshop->fee,
+            'payment_status'    => 'rejected',
+            'enrollment_status' => 'cancelled',
+        ]);
+
+        $basePayload = [
+            'category_id'   => $workshop->category_id,
+            'title'         => $workshop->title,
+            'workshop_type' => $workshop->workshop_type,
+            'fee'           => $workshop->fee,
+            'total_seats'   => $workshop->total_seats,
+            'duration'      => $workshop->duration,
+            'schedule_time' => $oldSchedule,
+            'zoom_link'     => 'https://zoom.us/j/9988776655',
+            'zoom_passcode' => 'SECRET-99',
+            'lead_summary'  => $workshop->lead_summary,
+            'is_featured'   => 1,
+            'is_active'     => 1,
+        ];
+
+        // 1. Updating WITHOUT changing schedule/duration sends ZERO emails
+        $noChangeRes = $this->actingAs($this->superAdmin)
+            ->putJson(route('workshops.update', $workshop->id), $basePayload);
+        $noChangeRes->assertStatus(200)->assertJson([
+            'success'          => true,
+            'schedule_changed' => false,
+            'notified_count'   => 0,
+        ]);
+        Mail::assertNothingSent();
+
+        // 2. Updating schedule_time emails Verified & Pending students, skips Rejected
+        $changePayload = array_merge($basePayload, [
+            'schedule_time'          => $newSchedule,
+            'notify_schedule_change' => 1,
+        ]);
+
+        $changeRes = $this->actingAs($this->superAdmin)
+            ->putJson(route('workshops.update', $workshop->id), $changePayload);
+
+        $changeRes->assertStatus(200)->assertJson([
+            'success'          => true,
+            'schedule_changed' => true,
+            'notified_count'   => 2,
+        ]);
+
+        Mail::assertSent(\App\Mail\WorkshopScheduleChangedMail::class, 2);
+
+        // Verified student email includes old/new schedule AND Zoom link/passcode
+        Mail::assertSent(\App\Mail\WorkshopScheduleChangedMail::class, function ($mail) use ($oldSchedule, $newSchedule) {
+            if (!$mail->hasTo('verified.student@example.com')) {
+                return false;
+            }
+            $html = $mail->render();
+            return str_contains($html, $oldSchedule)
+                && str_contains($html, $newSchedule)
+                && str_contains($html, 'https://zoom.us/j/9988776655')
+                && str_contains($html, 'SECRET-99');
+        });
+
+        // Pending student email includes old/new schedule but does NOT leak Zoom link/passcode
+        Mail::assertSent(\App\Mail\WorkshopScheduleChangedMail::class, function ($mail) use ($oldSchedule, $newSchedule) {
+            if (!$mail->hasTo('pending.student@example.com')) {
+                return false;
+            }
+            $html = $mail->render();
+            return str_contains($html, $oldSchedule)
+                && str_contains($html, $newSchedule)
+                && !str_contains($html, 'https://zoom.us/j/9988776655')
+                && !str_contains($html, 'SECRET-99');
+        });
+
+        // Rejected/cancelled student is NOT emailed
+        Mail::assertNotSent(\App\Mail\WorkshopScheduleChangedMail::class, function ($mail) {
+            return $mail->hasTo('rejected.student@example.com');
+        });
+
+        // 3. Changing schedule again with notify_schedule_change=0 sends NO additional emails
+        $silentPayload = array_merge($basePayload, [
+            'schedule_time'          => 'Monday, Dec 7 • 8:00 PM PKT',
+            'notify_schedule_change' => 0,
+        ]);
+        $silentRes = $this->actingAs($this->superAdmin)
+            ->putJson(route('workshops.update', $workshop->id), $silentPayload);
+        $silentRes->assertStatus(200)->assertJson([
+            'success'          => true,
+            'schedule_changed' => true,
+            'notified_count'   => 0,
+        ]);
+        Mail::assertSent(\App\Mail\WorkshopScheduleChangedMail::class, 2);
+    }
+
+    public function test_inactive_student_cannot_login_access_dashboard_or_enroll_and_workshops_have_no_seat_cap()
+    {
+        // 1. Create active student
+        $student = User::create([
+            'name'      => 'Hassan Raza',
+            'email'     => 'hassan.raza@example.com',
+            'phone'     => '03005556677',
+            'education' => 'BS English',
+            'password'  => bcrypt('Secret@123'),
+            'is_active' => true,
+        ]);
+        $studentRole = Role::firstOrCreate(['slug' => 'student'], ['name' => 'Student']);
+        $student->roles()->sync([$studentRole->id]);
+
+        // 2. Admin deactivates student via 1-click toggleStatus
+        $toggleRes = $this->actingAs($this->superAdmin)
+            ->patchJson(route('users.toggle-status', $student->id));
+        $toggleRes->assertStatus(200)->assertJson(['success' => true, 'is_active' => false]);
+        $this->assertFalse((bool) $student->fresh()->is_active);
+
+        // 3. Deactivated student CANNOT log in via student login
+        auth()->logout();
+        $loginRes = $this->postJson(route('student.login'), [
+            'email'    => 'hassan.raza@example.com',
+            'password' => 'Secret@123',
+        ]);
+        $loginRes->assertStatus(403)
+            ->assertJson(['success' => false])
+            ->assertJsonFragment(['message' => 'Your student account has been deactivated by the administration. Please contact the Admissions Desk for assistance.']);
+        $this->assertGuest();
+
+        // 4. Even if student had an existing session, Student Dashboard immediately logs them out
+        $dashRes = $this->actingAs($student->fresh())->get(route('student.dashboard'));
+        $dashRes->assertRedirect(route('home'));
+        $this->assertGuest();
+
+        // 5. Deactivated student CANNOT enroll in a workshop
+        $workshop = Workshop::where('is_active', true)->firstOrFail();
+        $enrollRes = $this->postJson(route('public.workshops.enroll'), [
+            'workshop_id'   => $workshop->id,
+            'student_name'  => 'Hassan Raza',
+            'student_email' => 'hassan.raza@example.com',
+            'student_phone' => '03005556677',
+        ]);
+        $enrollRes->assertStatus(403)->assertJson(['success' => false]);
+
+        // 6. Admin reactivates student -> student can now log in again
+        $this->actingAs($this->superAdmin)
+            ->patchJson(route('users.toggle-status', $student->id))
+            ->assertStatus(200)
+            ->assertJson(['success' => true, 'is_active' => true]);
+
+        $this->postJson(route('student.login'), [
+            'email'    => 'hassan.raza@example.com',
+            'password' => 'Secret@123',
+        ])->assertStatus(200)->assertJson(['success' => true]);
+
+        // 7. Workshops can be created without total_seats and never block as sold out
+        $wsRes = $this->actingAs($this->superAdmin)->postJson(route('workshops.store'), [
+            'category_id'   => $this->category->id,
+            'title'         => 'Unlimited Capacity Writing Clinic',
+            'workshop_type' => 'Live Clinic',
+            'lead_summary'  => 'Open enrollment workshop without seat limits.',
+            'schedule_time' => 'Friday • 8:00 PM PKT',
+            'duration'      => '90-Min Live',
+            'fee'           => 2500,
+            'is_active'     => 1,
+        ]);
+        $wsRes->assertStatus(200)->assertJson(['success' => true]);
+        $this->assertFalse(Workshop::where('title', 'Unlimited Capacity Writing Clinic')->first()->is_sold_out);
     }
 }

@@ -107,7 +107,7 @@ class AdminController extends Controller
             'id',
             'workshop_id',
             'student_email',
-            'student_city',
+            'student_education',
             'payment_method',
             'payment_amount',
             'payment_status',
