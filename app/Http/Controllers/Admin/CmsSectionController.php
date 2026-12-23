@@ -11,15 +11,32 @@ use App\Services\CmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class CmsSectionController extends Controller
 {
     public function index(CmsPage $page)
     {
-        $sections = $page->sections()->get();
+        $sections = $page->sections()->get()->map(fn (CmsSection $s) => [
+            'id'           => $s->id,
+            'name'         => $s->name,
+            'section_key'  => $s->section_key,
+            'section_type' => $s->section_type,
+            'title'        => $s->title,
+            'badge_text'   => $s->badge_text,
+            'sort_order'   => $s->sort_order,
+            'is_active'    => (bool) $s->is_active,
+            'image_url'    => $s->imageUrl(),
+            'edit_url'     => route('cms.sections.edit', [$page->id, $s->id]),
+        ])->values();
 
-        return view('admin.cms.sections.index', [
-            'page'         => $page,
+        return Inertia::render('Admin/Cms/Sections/Index', [
+            'page'         => [
+                'id'         => $page->id,
+                'title'      => $page->title,
+                'slug'       => $page->slug,
+                'public_url' => $page->publicUrl(),
+            ],
             'sections'     => $sections,
             'sectionTypes' => CmsSection::TYPES,
         ]);
@@ -28,16 +45,48 @@ class CmsSectionController extends Controller
     public function create(CmsPage $page)
     {
         $nextOrder = ((int) $page->sections()->max('sort_order')) + 1;
+        $facultySec = CmsService::getFacultyProfilesSection();
 
-        return view('admin.cms.sections.form', [
-            'page'                   => $page,
-            'section'                => new CmsSection(['sort_order' => $nextOrder, 'is_active' => true, 'section_type' => 'custom_content']),
-            'sectionTypes'           => CmsSection::TYPES,
-            'isEdit'                 => false,
-            'masterFacultyProfiles'  => CmsService::getFacultyProfiles(),
-            'facultyProfilesSection' => CmsService::getFacultyProfilesSection(),
-            'liveWorkshops'          => Workshop::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('id')->get(),
-            'academicStreams'        => WorkshopCategory::where('is_active', true)->orderBy('sort_order')->get(),
+        return Inertia::render('Admin/Cms/Sections/Form', [
+            'page'                     => ['id' => $page->id, 'title' => $page->title, 'slug' => $page->slug],
+            'section'                  => [
+                'id'                    => null,
+                'name'                  => '',
+                'section_key'           => '',
+                'section_type'          => 'custom_content',
+                'badge_text'            => '',
+                'title'                 => '',
+                'subtitle'              => '',
+                'description'           => '',
+                'image'                 => null,
+                'image_url'             => null,
+                'image_alt'             => '',
+                'button_text'           => '',
+                'button_link'           => '',
+                'secondary_button_text' => '',
+                'secondary_button_link' => '',
+                'data'                  => [],
+                'sort_order'            => $nextOrder,
+                'is_active'             => true,
+            ],
+            'sectionTypes'             => CmsSection::TYPES,
+            'isEdit'                   => false,
+            'masterFacultyProfiles'    => CmsService::getFacultyProfiles(),
+            'facultyProfilesManageUrl' => ($facultySec && $facultySec->page)
+                ? route('cms.sections.edit', [$facultySec->page->id, $facultySec->id])
+                : null,
+            'liveWorkshops'            => Workshop::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('id')->get()->map(fn ($lw) => [
+                'id'              => $lw->id,
+                'title'           => $lw->title,
+                'code'            => $lw->code,
+                'category_name'   => $lw->category?->name ?? 'Stream',
+                'instructor_name' => $lw->instructor_name ?: ($lw->creator?->name ?? 'Faculty'),
+                'schedule_time'   => $lw->schedule_time,
+                'fee'             => (float) $lw->fee,
+                'enrolled_count'  => $lw->enrolled_count,
+                'is_featured'     => (bool) $lw->is_featured,
+            ])->values(),
+            'academicStreams'          => WorkshopCategory::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
         ]);
     }
 
@@ -107,16 +156,33 @@ class CmsSectionController extends Controller
     public function edit(CmsPage $page, CmsSection $section)
     {
         abort_unless($section->page_id === $page->id, 404);
+        $facultySec = CmsService::getFacultyProfilesSection();
 
-        return view('admin.cms.sections.form', [
-            'page'                   => $page,
-            'section'                => $section,
-            'sectionTypes'           => CmsSection::TYPES,
-            'isEdit'                 => true,
-            'masterFacultyProfiles'  => CmsService::getFacultyProfiles(),
-            'facultyProfilesSection' => CmsService::getFacultyProfilesSection(),
-            'liveWorkshops'          => Workshop::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('id')->get(),
-            'academicStreams'        => WorkshopCategory::where('is_active', true)->orderBy('sort_order')->get(),
+        return Inertia::render('Admin/Cms/Sections/Form', [
+            'page'                     => ['id' => $page->id, 'title' => $page->title, 'slug' => $page->slug],
+            'section'                  => array_merge($section->toArray(), [
+                'image_url' => $section->imageUrl(),
+                'is_active' => (bool) $section->is_active,
+                'data'      => is_array($section->data) ? $section->data : [],
+            ]),
+            'sectionTypes'             => CmsSection::TYPES,
+            'isEdit'                   => true,
+            'masterFacultyProfiles'    => CmsService::getFacultyProfiles(),
+            'facultyProfilesManageUrl' => ($facultySec && $facultySec->page)
+                ? route('cms.sections.edit', [$facultySec->page->id, $facultySec->id])
+                : null,
+            'liveWorkshops'            => Workshop::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('id')->get()->map(fn ($lw) => [
+                'id'              => $lw->id,
+                'title'           => $lw->title,
+                'code'            => $lw->code,
+                'category_name'   => $lw->category?->name ?? 'Stream',
+                'instructor_name' => $lw->instructor_name ?: ($lw->creator?->name ?? 'Faculty'),
+                'schedule_time'   => $lw->schedule_time,
+                'fee'             => (float) $lw->fee,
+                'enrolled_count'  => $lw->enrolled_count,
+                'is_featured'     => (bool) $lw->is_featured,
+            ])->values(),
+            'academicStreams'          => WorkshopCategory::where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
         ]);
     }
 

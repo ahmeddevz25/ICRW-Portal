@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Artisan;
+use Inertia\Inertia;
 use App\Models\User;
 use App\Models\Workshop;
 use App\Models\WorkshopRegistration;
@@ -29,7 +30,7 @@ class AdminController extends Controller
             }
         }
 
-        return view('admin.login');
+        return Inertia::render('Admin/Auth/Login');
     }
 
     /**
@@ -259,7 +260,27 @@ class AdminController extends Controller
             $visitorStats['total_unique']     = SiteVisit::distinct('visitor_hash')->count('visitor_hash');
         }
 
-        return view('admin.index', compact('kpis', 'charts', 'visitorStats'));
+        $recentRegistrations = WorkshopRegistration::with('workshop:id,title,code')
+            ->latest('id')
+            ->limit(5)
+            ->get()
+            ->map(fn ($r) => [
+                'id'                => $r->id,
+                'registration_code' => $r->registration_code,
+                'student_name'      => $r->student_name,
+                'student_email'     => $r->student_email,
+                'workshop_title'    => $r->workshop?->title ?? 'Masterclass',
+                'payment_amount'    => (float) $r->payment_amount,
+                'payment_status'    => $r->payment_status,
+                'created_at'        => $r->created_at ? $r->created_at->copy()->timezone($tz)->format('d M Y, h:i A') : '',
+            ])->values();
+
+        return Inertia::render('Admin/Dashboard', [
+            'kpis'                => $kpis,
+            'charts'              => $charts,
+            'visitorStats'        => $visitorStats,
+            'recentRegistrations' => $recentRegistrations,
+        ]);
     }
 
     /**

@@ -9,13 +9,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\WorkshopPaymentVerifiedMail;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WorkshopRegistrationController extends Controller
 {
     public function index(Request $request)
     {
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = WorkshopRegistration::with(['workshop.category', 'workshop.creator', 'verifier']);
 
             // Filter by Workshop
@@ -172,7 +173,40 @@ class WorkshopRegistrationController extends Controller
             'revenue'    => WorkshopRegistration::where('payment_status', 'verified')->sum('payment_amount'),
         ];
 
-        return view('admin.registrations.index', compact('workshops', 'kpis'));
+        $tz = config('app.timezone', 'Asia/Karachi');
+        $registrationsList = WorkshopRegistration::with(['workshop.category', 'workshop.creator', 'verifier'])
+            ->latest('id')
+            ->get()
+            ->map(fn ($r) => [
+                'id'                => $r->id,
+                'registration_code' => $r->registration_code,
+                'workshop_id'       => $r->workshop_id,
+                'workshop_title'    => $r->workshop?->title ?? 'Deleted Masterclass',
+                'workshop_stream'   => $r->workshop?->category?->name ?? 'General',
+                'workshop_author'   => $r->workshop?->instructor_name ?: ($r->workshop?->creator?->name ?? 'Faculty'),
+                'workshop_schedule' => $r->workshop?->schedule_time ?? '',
+                'workshop_venue'    => $r->workshop?->venue_or_link ?? 'Live on Zoom',
+                'student_name'      => $r->student_name,
+                'student_email'     => $r->student_email,
+                'student_phone'     => $r->student_phone,
+                'student_education' => $r->student_education,
+                'payment_method'    => $r->payment_method,
+                'payment_amount'    => (float) $r->payment_amount,
+                'transaction_id'    => $r->transaction_id,
+                'payment_proof'     => $r->payment_proof ? asset($r->payment_proof) : null,
+                'payment_status'    => $r->payment_status,
+                'enrollment_status' => $r->enrollment_status,
+                'admin_notes'       => $r->admin_notes,
+                'verifier_name'     => $r->verifier?->name,
+                'verified_at'       => $r->verified_at ? $r->verified_at->copy()->timezone($tz)->format('d M Y, h:i A') : null,
+                'created_at'        => $r->created_at ? $r->created_at->copy()->timezone($tz)->format('d M Y, h:i A') : '—',
+            ])->values();
+
+        return Inertia::render('Admin/Registrations/Index', [
+            'registrations' => $registrationsList,
+            'workshops'     => $workshops->map(fn ($w) => ['id' => $w->id, 'title' => $w->title])->values(),
+            'kpis'          => $kpis,
+        ]);
     }
 
     /**

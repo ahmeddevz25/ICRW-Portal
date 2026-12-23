@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class StudentDashboardController extends Controller
 {
@@ -54,12 +55,50 @@ class StudentDashboardController extends Controller
             'pending'        => $registrations->where('payment_status', 'pending')->count(),
         ];
 
-        return view('student.dashboard', [
-            'user'                => $user,
+        $tz = config('app.timezone', 'Asia/Karachi');
+
+        return Inertia::render('Student/Dashboard', [
+            'student'             => [
+                'id'        => $user->id,
+                'name'      => $user->name,
+                'email'     => $user->email,
+                'phone'     => $user->phone,
+                'education' => $user->education,
+            ],
             'tempPassword'        => $user->getTemporaryPassword(),
-            'registrations'       => $registrations,
-            'upcomingWorkshops'   => $upcomingWorkshops,
-            'enrolledWorkshopIds' => $enrolledWorkshopIds,
+            'registrations'       => $registrations->map(fn ($r) => [
+                'id'                => $r->id,
+                'registration_code' => $r->registration_code,
+                'workshop_id'       => $r->workshop_id,
+                'workshop_title'    => $r->workshop?->title ?? 'Masterclass',
+                'workshop_stream'   => $r->workshop?->category?->name ?? 'Academic Stream',
+                'workshop_stream_slug' => $r->workshop?->category?->slug ?? 'creative',
+                'workshop_schedule' => $r->workshop?->schedule_time ?? '',
+                'workshop_duration' => $r->workshop?->duration ?? '',
+                'instructor_name'   => $r->workshop?->instructor_name ?: ($r->workshop?->creator?->name ?? 'ICRW Faculty'),
+                'instructor_title'  => $r->workshop?->instructor_title ?: '',
+                'instructor_avatar' => cms_image($r->workshop?->instructor_avatar, 'index/assets/faculty_syrrina.jpg'),
+                'zoom_link'         => $r->payment_status === 'verified' ? $r->workshop?->zoom_link : null,
+                'zoom_passcode'     => $r->payment_status === 'verified' ? $r->workshop?->zoom_passcode : null,
+                'payment_method'    => $r->payment_method,
+                'payment_amount'    => (float) $r->payment_amount,
+                'payment_status'    => $r->payment_status,
+                'enrollment_status' => $r->enrollment_status,
+                'admin_notes'       => $r->admin_notes,
+                'created_at'        => $r->created_at ? $r->created_at->copy()->timezone($tz)->format('d M Y, h:i A') : '',
+            ])->values(),
+            'upcomingWorkshops'   => $upcomingWorkshops->map(fn ($w) => [
+                'id'                => $w->id,
+                'code'              => $w->code,
+                'title'             => $w->title,
+                'stream'            => $w->category?->name ?? 'Academic Stream',
+                'schedule_time'     => $w->schedule_time,
+                'duration'          => $w->duration,
+                'fee'               => (float) $w->fee,
+                'instructor_name'   => $w->instructor_name ?: ($w->creator?->name ?? 'ICRW Faculty'),
+                'instructor_avatar' => cms_image($w->instructor_avatar, 'index/assets/faculty_syrrina.jpg'),
+                'is_enrolled'       => in_array($w->id, $enrolledWorkshopIds),
+            ])->values(),
             'kpis'                => $kpis,
         ]);
     }

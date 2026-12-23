@@ -6,14 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\Permission;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class RoleController extends Controller
 {
     public function index(Request $request)
     {
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = Role::with(['permissions', 'users']);
 
             $search = $request->input('search.value');
@@ -107,9 +109,31 @@ class RoleController extends Controller
             ]);
         }
 
-        $groupedPermissions = Permission::orderBy('id')->get()->groupBy('module');
+        $groupedPermissions = Permission::orderBy('id')->get()->groupBy('module')->map(
+            fn ($items) => $items->map(fn ($p) => [
+                'id'     => $p->id,
+                'name'   => $p->name,
+                'slug'   => $p->slug,
+                'module' => $p->module,
+            ])->values()
+        );
 
-        return view('admin.roles.show-role', compact('groupedPermissions'));
+        $rolesList = Role::with(['permissions', 'users'])->orderBy('priority')->get()->map(fn ($r) => [
+            'id'             => $r->id,
+            'name'           => $r->name,
+            'slug'           => $r->slug,
+            'description'    => $r->description,
+            'priority'       => $r->priority,
+            'is_system'      => (bool) $r->is_system,
+            'users_count'    => $r->users->count(),
+            'permission_ids' => $r->permissions->pluck('id')->values()->all(),
+            'permissions'    => $r->permissions->pluck('name')->values()->all(),
+        ])->values();
+
+        return Inertia::render('Admin/Roles/Index', [
+            'roles'              => $rolesList,
+            'groupedPermissions' => $groupedPermissions,
+        ]);
     }
 
     public function store(Request $request)
@@ -143,7 +167,7 @@ class RoleController extends Controller
 
         ActivityLogger::log('Roles', 'CREATE', "Created security role: {$role->name}");
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "Role '{$role->name}' created successfully.",
@@ -168,7 +192,7 @@ class RoleController extends Controller
         $role = Role::findOrFail($id);
 
         if ($role->slug === 'super-admin' && !auth()->user()->isSuperAdmin()) {
-            if ($request->ajax() || $request->wantsJson()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => 'Forbidden: Only a Super Administrator can modify the Super Admin role.'], 403);
             }
             return back()->with('error', 'Forbidden: Only a Super Administrator can modify the Super Admin role.');
@@ -198,7 +222,7 @@ class RoleController extends Controller
 
         ActivityLogger::log('Roles', 'UPDATE', "Updated role and permissions for: {$role->name}");
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "Role '{$role->name}' updated successfully.",
@@ -212,27 +236,39 @@ class RoleController extends Controller
     {
         $role = Role::findOrFail($id);
 
-        if ($role->is_system) {
-            if ($request->ajax() || $request->wantsJson()) {
+        if ($role->slug === 'super-admin') {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
+                return response()->json(['message' => "The active Super Administrator role cannot be deleted."], 403);
+            }
+            return back()->with('error', "The active Super Administrator role cannot be deleted.");
+        }
+
+        if ($role->is_system && !Auth::user()?->isSuperAdmin()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => "System core role '{$role->name}' cannot be deleted."], 403);
             }
             return back()->with('error', "System core role '{$role->name}' cannot be deleted.");
         }
 
-        if ($role->users()->count() > 0) {
-            if ($request->ajax() || $request->wantsJson()) {
+        if ($role->users()->count() > 0 && !Auth::user()?->isSuperAdmin()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => "Cannot delete role because {$role->users()->count()} user(s) are assigned to it."], 403);
             }
             return back()->with('error', "Cannot delete role because {$role->users()->count()} user(s) are assigned to it.");
         }
 
         $name = $role->name;
+        $detachedUsers = $role->users()->count();
+        $role->users()->detach();
         $role->permissions()->detach();
         $role->delete();
 
-        ActivityLogger::log('Roles', 'DELETE', "Deleted role: {$name}");
+        $logNote = $detachedUsers > 0
+            ? "Deleted role: {$name} (unassigned from {$detachedUsers} user(s))"
+            : "Deleted role: {$name}";
+        ActivityLogger::log('Roles', 'DELETE', $logNote);
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "Role '{$name}' was deleted.",

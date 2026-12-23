@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Mail;
 use Database\Seeders\AdminRbacSeeder;
 use Database\Seeders\CmsContentSeeder;
 use Database\Seeders\WorkshopContentSeeder;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class WorkshopSystemTest extends TestCase
@@ -44,7 +45,10 @@ class WorkshopSystemTest extends TestCase
         // View Curriculum Topics index
         $response = $this->actingAs($this->superAdmin)->get(route('curriculum.index'));
         $response->assertStatus(200);
-        $response->assertSee('Curriculum &amp; Academic Services', false);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Curriculum/Index')
+            ->has('categories')
+        );
 
         // Test DataTables AJAX
         $ajaxResponse = $this->actingAs($this->superAdmin)
@@ -214,10 +218,12 @@ class WorkshopSystemTest extends TestCase
 
         $response = $this->actingAs($student)->get(route('student.dashboard'));
         $response->assertStatus(200);
-        $response->assertSee('Student Virtual Campus');
-        $response->assertSee('Ali Raza');
-        $response->assertSee($workshop->title);
-        $response->assertSee('Live Zoom Classroom Credentials Active');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Student/Dashboard')
+            ->where('student.name', 'Ali Raza')
+            ->where('registrations.0.workshop_title', $workshop->title)
+            ->where('registrations.0.payment_status', 'verified')
+        );
     }
 
     public function test_public_user_can_fetch_workshop_info_via_api()
@@ -268,11 +274,13 @@ class WorkshopSystemTest extends TestCase
         $this->assertNotNull($user->temp_password);
         $this->assertMatchesRegularExpression('/^fatima\d{3}$/', $user->temp_password);
 
-        // Verify Student Dashboard displays the temporary password marquee notice
+        // Verify Student Dashboard delivers tempPassword prop for marquee notice
         $dashResponse = $this->actingAs($user)->get(route('student.dashboard'));
         $dashResponse->assertStatus(200);
-        $dashResponse->assertSee('Password Notice');
-        $dashResponse->assertSee($user->temp_password);
+        $dashResponse->assertInertia(fn (Assert $page) => $page
+            ->component('Student/Dashboard')
+            ->where('tempPassword', $user->temp_password)
+        );
 
         // Verify Student can change password directly without typing current_password
         $updateResponse = $this->actingAs($user)->post(route('student.profile.update'), [
@@ -289,10 +297,13 @@ class WorkshopSystemTest extends TestCase
         $this->assertNull($user->temp_password);
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('MyNewPass123', $user->password));
 
-        // Verify marquee disappears after changing password
+        // Verify marquee disappears after changing password (tempPassword becomes null)
         $dashAfter = $this->actingAs($user)->get(route('student.dashboard'));
         $dashAfter->assertStatus(200);
-        $dashAfter->assertDontSee('Password Notice');
+        $dashAfter->assertInertia(fn (Assert $page) => $page
+            ->component('Student/Dashboard')
+            ->where('tempPassword', null)
+        );
 
         $this->assertDatabaseHas('workshop_registrations', [
             'user_id'        => $user->id,
@@ -324,11 +335,14 @@ class WorkshopSystemTest extends TestCase
             'enrollment_status' => 'registered',
         ]);
 
-        // Access registrations view and verify All Statuses is default + sidebar badge renders
+        // Access registrations view and verify Inertia component + live pending badge prop
         $viewResponse = $this->actingAs($this->superAdmin)->get(route('registrations.index'));
         $viewResponse->assertStatus(200);
-        $viewResponse->assertSee('<option value="" selected>All Statuses</option>', false);
-        $viewResponse->assertSee('sidebarPendingRegBadge');
+        $viewResponse->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Registrations/Index')
+            ->where('nav.pendingRegistrationsCount', 1)
+            ->has('kpis')
+        );
 
         // Verify live-poll endpoint returns pending count & newly registered student
         $pollInitial = $this->actingAs($this->superAdmin)
@@ -383,14 +397,21 @@ class WorkshopSystemTest extends TestCase
     {
         $homeResponse = $this->get(route('home'));
         $homeResponse->assertStatus(200);
-        $homeResponse->assertSee('UPCOMING LIVE MASTERCLASS SPOTLIGHT');
-        $homeResponse->assertSee('Systematic Literature Review &amp; Synthesis Matrices', false);
+        $homeResponse->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Home')
+            ->has('spotlightByStream')
+            ->has('curriculumTopics')
+            ->where('spotlightByStream.academic.0.title', 'Systematic Literature Review & Synthesis Matrices')
+        );
         $homeResponse->assertSee('Dr. Syrrina Ahsan Ali Haque');
 
         // Test workshop details page
         $detailsResponse = $this->get(route('workshop.details'));
         $detailsResponse->assertStatus(200);
-        $detailsResponse->assertSee('Drama and Screenplaywriting');
+        $detailsResponse->assertInertia(fn (Assert $page) => $page
+            ->component('Public/WorkshopDetails')
+            ->where('topic.title', 'Drama and Screenplaywriting')
+        );
     }
 
     public function test_same_category_multiple_featured_workshops_enable_carousel_on_home()
@@ -415,9 +436,11 @@ class WorkshopSystemTest extends TestCase
 
         $homeResponse = $this->get(route('home'));
         $homeResponse->assertStatus(200);
+        $homeResponse->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Home')
+            ->has('spotlightByStream.creative', 2)
+        );
         $homeResponse->assertSee('Second Creative Carousel Masterclass');
-        $homeResponse->assertSee('spotlight-tab-count');
-        $homeResponse->assertSee('swCarouselControls');
     }
 
     public function test_live_workshop_selects_faculty_lead_from_master_faculty_directory()
@@ -437,11 +460,15 @@ class WorkshopSystemTest extends TestCase
         ];
         $facultySec->update(['data' => $data]);
 
-        // 2. Open Live Workshops page -> new faculty member & curriculum topics appear in dropdowns
+        // 2. Open Live Workshops page -> new faculty member & curriculum topics passed as Inertia props
         $indexRes = $this->actingAs($this->superAdmin)->get(route('workshops.index'));
         $indexRes->assertStatus(200);
+        $indexRes->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Workshops/Index')
+            ->has('curriculumTopics')
+            ->has('facultyProfiles')
+        );
         $indexRes->assertSee('Dr. Bilal Qureshi');
-        $indexRes->assertSee('ws_curriculum_preset');
 
         // 3. Create Live Workshop using only faculty_anchor -> instructor details auto-sync
         $createRes = $this->actingAs($this->superAdmin)

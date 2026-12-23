@@ -8,6 +8,7 @@ use App\Models\SiteVisit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VisitorAnalyticsController extends Controller
@@ -23,7 +24,7 @@ class VisitorAnalyticsController extends Controller
 
         $hasTable = Schema::hasTable('site_visits');
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             if (!$hasTable) {
                 return response()->json([
                     'draw'            => (int) $request->input('draw'),
@@ -246,7 +247,47 @@ class VisitorAnalyticsController extends Controller
                 ->get();
         }
 
-        return view('admin.visitors.index', compact('kpis', 'chart', 'topPages', 'devices', 'sources'));
+        $recentVisits = [];
+        if ($hasTable) {
+            $visitRows = SiteVisit::with('user:id,name,email')->latest('id')->limit(150)->get();
+            $hashes = $visitRows->pluck('visitor_hash')->unique()->values()->all();
+            $visitCounts = !empty($hashes)
+                ? SiteVisit::whereIn('visitor_hash', $hashes)
+                    ->selectRaw('visitor_hash, COUNT(*) as cnt')
+                    ->groupBy('visitor_hash')
+                    ->pluck('cnt', 'visitor_hash')
+                : collect();
+
+            $recentVisits = $visitRows->map(function ($v) use ($tz, $visitCounts) {
+                $dt = $v->created_at ? $v->created_at->copy()->timezone($tz) : null;
+                return [
+                    'id'              => $v->id,
+                    'time'            => $dt ? $dt->format('d M Y, h:i A') : '—',
+                    'time_ago'        => $dt ? $dt->diffForHumans() : '',
+                    'visited_date'    => $v->visited_date ? $v->visited_date->toDateString() : '',
+                    'is_registered'   => (bool) $v->user,
+                    'user_name'       => $v->user?->name ?? 'Guest Visitor',
+                    'user_email'      => $v->user?->email ?? '',
+                    'ip_address'      => $v->ip_address ?: 'Unknown',
+                    'visit_count'     => (int) ($visitCounts[$v->visitor_hash] ?? 1),
+                    'page_title'      => $v->page_title ?: $v->path,
+                    'path'            => $v->path,
+                    'device_type'     => $v->device_type ?: 'Desktop',
+                    'browser'         => $v->browser ?: 'Browser',
+                    'os'              => $v->os ?: 'OS',
+                    'referrer_source' => $v->referrer_source ?: 'Direct',
+                ];
+            })->values()->all();
+        }
+
+        return Inertia::render('Admin/Visitors/Index', [
+            'kpis'         => $kpis,
+            'chart'        => $chart,
+            'topPages'     => $topPages,
+            'devices'      => $devices,
+            'sources'      => $sources,
+            'recentVisits' => $recentVisits,
+        ]);
     }
 
     /**

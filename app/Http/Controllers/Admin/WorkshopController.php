@@ -14,12 +14,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class WorkshopController extends Controller
 {
     public function index(Request $request)
     {
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = Workshop::with(['category', 'creator', 'registrations']);
 
             // Filter by Category
@@ -171,14 +172,56 @@ class WorkshopController extends Controller
             'total_enrollments' => \App\Models\WorkshopRegistration::where('payment_status', '!=', 'rejected')->count(),
         ];
 
-        return view('admin.workshops.index', compact(
-            'categories',
-            'authors',
-            'facultyProfiles',
-            'facultyProfilesSection',
-            'curriculumTopics',
-            'kpis'
-        ));
+        $workshopsList = Workshop::with(['category', 'creator', 'registrations'])
+            ->latest('id')
+            ->get()
+            ->map(fn ($ws) => [
+                'id'                => $ws->id,
+                'category_id'       => $ws->category_id,
+                'category_name'     => $ws->category?->name ?? 'General',
+                'code'              => $ws->code,
+                'slug'              => $ws->slug,
+                'title'             => $ws->title,
+                'workshop_type'     => $ws->workshop_type,
+                'instructor_name'   => $ws->instructor_name ?: ($ws->creator?->name ?? 'ICRW Faculty'),
+                'instructor_title'  => $ws->instructor_title ?: '',
+                'instructor_avatar' => $ws->instructor_avatar ? cms_image($ws->instructor_avatar) : null,
+                'schedule_time'     => $ws->schedule_time,
+                'duration'          => $ws->duration,
+                'fee'               => (float) $ws->fee,
+                'zoom_link'         => $ws->zoom_link,
+                'zoom_passcode'     => $ws->zoom_passcode,
+                'lead_summary'      => $ws->lead_summary,
+                'overview'          => $ws->overview,
+                'takeaways'         => is_array($ws->takeaways) ? $ws->takeaways : [],
+                'is_featured'       => (bool) $ws->is_featured,
+                'is_active'         => (bool) $ws->is_active,
+                'status'            => $ws->status ?: 'upcoming',
+                'enrolled_count'    => $ws->enrolled_count,
+                'preview_url'       => route('workshop.details') . '?id=' . urlencode($ws->code ?: $ws->slug),
+            ])->values();
+
+        return Inertia::render('Admin/Workshops/Index', [
+            'workshops'              => $workshopsList,
+            'categories'             => $categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug])->values(),
+            'facultyProfiles'        => $facultyProfiles,
+            'facultyManageUrl'       => ($facultyProfilesSection && $facultyProfilesSection->page)
+                ? route('cms.sections.edit', [$facultyProfilesSection->page->id, $facultyProfilesSection->id])
+                : null,
+            'curriculumTopics'       => $curriculumTopics->map(fn ($t) => [
+                'id'            => $t->id,
+                'category_id'   => $t->category_id,
+                'category_name' => $t->category?->name ?? 'General',
+                'code'          => $t->code,
+                'title'         => $t->title,
+                'topic_type'    => $t->topic_type,
+                'duration'      => $t->duration_label ?: '120-Min Live Intensive',
+                'lead_summary'  => $t->lead_summary,
+                'overview'      => $t->overview ?: '',
+                'outcomes'      => is_array($t->outcomes) ? $t->outcomes : [],
+            ])->values(),
+            'kpis'                   => $kpis,
+        ]);
     }
 
     public function show($id)

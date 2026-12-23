@@ -8,6 +8,7 @@ use Database\Seeders\AdminRbacSeeder;
 use Database\Seeders\CmsContentSeeder;
 use Database\Seeders\WorkshopContentSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class VisitorTrackingTest extends TestCase
@@ -75,15 +76,21 @@ class VisitorTrackingTest extends TestCase
             'Referer'    => 'https://l.facebook.com/',
         ])->get(route('home'))->assertStatus(200);
 
-        // Dashboard renders Public Website Traffic widget
+        // Dashboard renders Public Website Traffic widget props
         $dash = $this->actingAs($this->superAdmin)->get(route('dashboard'));
         $dash->assertStatus(200);
-        $dash->assertSee('Public Website Traffic');
+        $dash->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Dashboard')
+            ->has('visitorStats')
+        );
 
         // Dedicated Website Visitors page renders
         $page = $this->actingAs($this->superAdmin)->get(route('visitors.index'));
         $page->assertStatus(200);
-        $page->assertSee('Website Visitor Analytics');
+        $page->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Visitors/Index')
+            ->has('kpis')
+        );
 
         // AJAX DataTable returns the recorded visit
         $ajax = $this->actingAs($this->superAdmin)

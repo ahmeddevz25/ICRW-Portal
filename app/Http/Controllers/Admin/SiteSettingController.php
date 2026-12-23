@@ -8,14 +8,25 @@ use App\Models\SiteSetting;
 use App\Services\CmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Inertia\Inertia;
 
 class SiteSettingController extends Controller
 {
     public function index()
     {
-        $settings = SiteSetting::orderBy('id')->get()->groupBy('group');
+        $settings = SiteSetting::orderBy('id')->get()->groupBy('group')->map(
+            fn ($group) => $group->map(fn ($s) => [
+                'id'        => $s->id,
+                'group'     => $s->group,
+                'key'       => $s->key,
+                'label'     => $s->label,
+                'value'     => $s->value,
+                'type'      => $s->type,
+                'image_url' => $s->type === 'image' ? CmsService::resolveImage($s->value) : null,
+            ])->values()
+        );
 
-        return view('admin.cms.settings.index', [
+        return Inertia::render('Admin/Cms/Settings/Index', [
             'groupedSettings' => $settings,
         ]);
     }

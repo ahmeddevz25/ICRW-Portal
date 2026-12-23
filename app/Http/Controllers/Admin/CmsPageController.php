@@ -9,12 +9,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
 
 class CmsPageController extends Controller
 {
     public function index(Request $request)
     {
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = CmsPage::withCount('sections');
 
             if ($search = $request->input('search.value')) {
@@ -110,7 +111,37 @@ class CmsPageController extends Controller
             'avg_seo'        => (int) round(CmsPage::all()->avg(fn($p) => $p->seoScore()) ?? 0),
         ];
 
-        return view('admin.cms.pages.index', [
+        $pagesList = CmsPage::withCount('sections')
+            ->orderByDesc('is_system')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (CmsPage $p) => [
+                'id'                 => $p->id,
+                'title'              => $p->title,
+                'slug'               => $p->slug,
+                'template'           => $p->template,
+                'is_system'          => (bool) $p->is_system,
+                'is_active'          => (bool) $p->is_active,
+                'sections_count'     => $p->sections_count,
+                'seo_score'          => $p->seoScore(),
+                'meta_title'         => $p->meta_title,
+                'meta_description'   => $p->meta_description,
+                'meta_keywords'      => $p->meta_keywords,
+                'canonical_url'      => $p->canonical_url,
+                'robots'             => $p->robots ?? 'index, follow',
+                'og_title'           => $p->og_title,
+                'og_description'     => $p->og_description,
+                'og_image'           => $p->og_image,
+                'og_image_url'       => CmsService::resolveImage($p->og_image),
+                'schema_type'        => $p->schema_type ?? 'WebPage',
+                'custom_schema_json' => $p->custom_schema_json,
+                'public_url'         => $p->publicUrl(),
+                'sections_url'       => route('cms.sections.index', $p->id),
+                'updated_at'         => $p->updated_at ? $p->updated_at->format('d M Y, h:i A') : '—',
+            ])->values();
+
+        return Inertia::render('Admin/Cms/Pages/Index', [
+            'pages'         => $pagesList,
             'stats'         => $stats,
             'schemaTypes'   => CmsPage::SCHEMA_TYPES,
             'robotsOptions' => CmsPage::ROBOTS_OPTIONS,
@@ -183,7 +214,7 @@ class CmsPageController extends Controller
             'updated_by'         => Auth::id(),
         ]);
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'status'  => true,
                 'message' => "Page '{$page->title}' created successfully.",
@@ -254,7 +285,7 @@ class CmsPageController extends Controller
             CmsService::clearPageCache($oldSlug);
         }
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'status'  => true,
                 'message' => "Page '{$page->title}' updated successfully.",
@@ -293,7 +324,7 @@ class CmsPageController extends Controller
         $title = $page->title;
         $page->delete();
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'status'  => true,
                 'message' => "Page '{$title}' and all its sections deleted.",

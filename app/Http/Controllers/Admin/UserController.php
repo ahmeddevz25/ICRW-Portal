@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class UserController extends Controller
 {
@@ -17,7 +18,7 @@ class UserController extends Controller
     {
         $roles = Role::orderBy('priority')->get();
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = User::with('roles');
 
             // Role filter
@@ -148,7 +149,32 @@ class UserController extends Controller
             ]);
         }
 
-        return view('admin.users-managment.show-users', compact('roles'));
+        $usersList = User::with('roles')->latest('id')->get()->map(function ($u) {
+            $primaryRole = $u->roles->first();
+            return [
+                'id'             => $u->id,
+                'name'           => $u->name,
+                'email'          => $u->email,
+                'phone'          => $u->phone,
+                'education'      => $u->education,
+                'is_active'      => (bool) $u->is_active,
+                'is_super_admin' => $u->isSuperAdmin(),
+                'role_name'      => $primaryRole?->name ?? 'No Role',
+                'role_slug'      => $primaryRole?->slug ?? '',
+                'role_is_system' => (bool) ($primaryRole?->is_system ?? false),
+                'created_at'     => $u->created_at?->timezone(config('app.timezone', 'Asia/Karachi'))->format('d M Y'),
+            ];
+        })->values();
+
+        return Inertia::render('Admin/Users/Index', [
+            'users' => $usersList,
+            'roles' => $roles->map(fn ($r) => [
+                'id'        => $r->id,
+                'name'      => $r->name,
+                'slug'      => $r->slug,
+                'is_system' => (bool) $r->is_system,
+            ])->values(),
+        ]);
     }
 
     public function store(Request $request)
@@ -175,13 +201,11 @@ class UserController extends Controller
         // Attach role (Prevent non-Super-Admin from assigning Super Admin role)
         $roleInput = $validated['role'] ?? $validated['roles'] ?? null;
         if ($roleInput) {
-            $role = is_array($roleInput)
-                ? Role::whereIn('id', $roleInput)->orWhereIn('name', $roleInput)->get()
-                : Role::where('name', $roleInput)->orWhere('slug', $roleInput)->orWhere('id', $roleInput)->get();
+            $role = $this->resolveRolesFromInput($roleInput);
 
             if (!Auth::user()->isSuperAdmin() && $role->contains('slug', 'super-admin')) {
                 $user->delete();
-                if ($request->ajax() || $request->wantsJson()) {
+                if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                     return response()->json(['message' => 'Forbidden: Only a Super Administrator can assign the Super Admin role.'], 403);
                 }
                 return back()->with('error', 'Forbidden: Only a Super Administrator can assign the Super Admin role.');
@@ -194,7 +218,7 @@ class UserController extends Controller
 
         ActivityLogger::log('Users', 'CREATE', "Created administrative user: {$user->name} ({$user->email})");
 
-        if ($request->ajax()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "User '{$user->name}' created successfully.",
@@ -210,7 +234,7 @@ class UserController extends Controller
 
         // Prevent non-Super-Admin from modifying a Super Admin account
         if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
-            if ($request->ajax() || $request->wantsJson()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => 'Forbidden: Only a Super Administrator can modify a Super Admin account.'], 403);
             }
             return back()->with('error', 'Forbidden: Only a Super Administrator can modify a Super Admin account.');
@@ -230,12 +254,10 @@ class UserController extends Controller
         $roleInput = $validated['role'] ?? $validated['roles'] ?? null;
         $resolvedRoles = collect();
         if ($roleInput) {
-            $resolvedRoles = is_array($roleInput)
-                ? Role::whereIn('id', $roleInput)->orWhereIn('name', $roleInput)->get()
-                : Role::where('name', $roleInput)->orWhere('slug', $roleInput)->orWhere('id', $roleInput)->get();
+            $resolvedRoles = $this->resolveRolesFromInput($roleInput);
 
             if (!Auth::user()->isSuperAdmin() && $resolvedRoles->contains('slug', 'super-admin')) {
-                if ($request->ajax() || $request->wantsJson()) {
+                if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                     return response()->json(['message' => 'Forbidden: Only a Super Administrator can assign the Super Admin role.'], 403);
                 }
                 return back()->with('error', 'Forbidden: Only a Super Administrator can assign the Super Admin role.');
@@ -262,7 +284,7 @@ class UserController extends Controller
 
         ActivityLogger::log('Users', 'UPDATE', "Updated user details for: {$user->name}");
 
-        if ($request->ajax()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "User '{$user->name}' updated successfully.",
@@ -277,21 +299,21 @@ class UserController extends Controller
         $user = User::findOrFail($id);
 
         if ($user->id === Auth::id()) {
-            if ($request->ajax()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => 'Security warning: You cannot delete your own administrative account.'], 403);
             }
             return back()->with('error', 'Security warning: You cannot delete your own administrative account.');
         }
 
         if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
-            if ($request->ajax() || $request->wantsJson()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => 'Forbidden: Only a Super Administrator can delete a Super Admin account.'], 403);
             }
             return back()->with('error', 'Forbidden: Only a Super Administrator can delete a Super Admin account.');
         }
 
         if ($user->isSuperAdmin() && User::whereHas('roles', fn($q) => $q->where('slug', 'super-admin'))->count() <= 1) {
-            if ($request->ajax()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['message' => 'Cannot delete the sole surviving Super Administrator account.'], 403);
             }
             return back()->with('error', 'Cannot delete the sole surviving Super Administrator account.');
@@ -303,7 +325,7 @@ class UserController extends Controller
 
         ActivityLogger::log('Users', 'DELETE', "Deleted user account: {$name}");
 
-        if ($request->ajax()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "User '{$name}' was deleted successfully.",
@@ -313,17 +335,52 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('success', "User '{$name}' was deleted permanently.");
     }
 
+    /**
+     * PostgreSQL-safe role lookup by numeric ID, slug, or name.
+     */
+    private function resolveRolesFromInput($roleInput)
+    {
+        $items = is_array($roleInput) ? $roleInput : [$roleInput];
+        $numericIds = [];
+        $strings = [];
+
+        foreach ($items as $item) {
+            if ($item === null || $item === '') {
+                continue;
+            }
+            if (is_numeric($item) && ctype_digit((string) $item)) {
+                $numericIds[] = (int) $item;
+            } else {
+                $strings[] = (string) $item;
+            }
+        }
+
+        if (empty($numericIds) && empty($strings)) {
+            return collect();
+        }
+
+        return Role::where(function ($q) use ($numericIds, $strings) {
+            if (!empty($numericIds)) {
+                $q->whereIn('id', $numericIds);
+            }
+            if (!empty($strings)) {
+                $method = !empty($numericIds) ? 'orWhereIn' : 'whereIn';
+                $q->{$method}('name', $strings)->orWhereIn('slug', $strings);
+            }
+        })->get();
+    }
+
     public function toggleStatus(Request $request, User $user)
     {
         if ($user->id === Auth::id()) {
-            if ($request->ajax() || $request->wantsJson()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['success' => false, 'message' => 'You cannot deactivate your own account.'], 403);
             }
             return back()->with('error', 'You cannot deactivate your own account.');
         }
 
         if ($user->isSuperAdmin() && !Auth::user()->isSuperAdmin()) {
-            if ($request->ajax() || $request->wantsJson()) {
+            if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
                 return response()->json(['success' => false, 'message' => 'Forbidden: Only a Super Administrator can change a Super Admin account status.'], 403);
             }
             return back()->with('error', 'Forbidden: Only a Super Administrator can change a Super Admin account status.');
@@ -335,7 +392,7 @@ class UserController extends Controller
         $statusText = $user->is_active ? 'activated' : 'deactivated';
         ActivityLogger::log('Users', 'STATUS_CHANGE', "User account {$user->name} was {$statusText}.");
 
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success'   => true,
                 'is_active' => (bool) $user->is_active,

@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class ActivityLogController extends Controller
 {
@@ -45,7 +46,28 @@ class ActivityLogController extends Controller
         $actions = ActivityLog::select('action')->distinct()->pluck('action');
         $users   = User::orderBy('name')->get(['id', 'name', 'email']);
 
-        return view('admin.logs.index', compact('logs', 'modules', 'actions', 'users'));
+        $tz = config('app.timezone', 'Asia/Karachi');
+        $logs->through(fn ($log) => [
+            'id'          => $log->id,
+            'user_name'   => $log->user?->name ?? 'System / Guest',
+            'user_email'  => $log->user?->email ?? '',
+            'module'      => $log->module,
+            'action'      => $log->action,
+            'description' => $log->description,
+            'ip_address'  => $log->ip_address,
+            'user_agent'  => $log->user_agent,
+            'old_values'  => $log->old_values,
+            'new_values'  => $log->new_values,
+            'created_at'  => $log->created_at ? $log->created_at->copy()->timezone($tz)->format('M d, Y • h:i:s A') : '—',
+        ]);
+
+        return Inertia::render('Admin/Logs/Index', [
+            'logs'    => $logs,
+            'modules' => $modules->values(),
+            'actions' => $actions->values(),
+            'users'   => $users,
+            'filters' => $request->only(['module', 'action', 'user_id', 'search', 'date']),
+        ]);
     }
 
     public function show(ActivityLog $log)

@@ -184,7 +184,7 @@ class SecurityAndSeoHardeningTest extends TestCase
         $topic = CurriculumTopic::where('is_active', true)->firstOrFail();
         $wsRes = $this->get(route('workshop.details', ['id' => $topic->code ?: $topic->slug]));
         $wsRes->assertStatus(200);
-        $wsRes->assertSee('<title>' . e($topic->title) . ' | ICRW Masterclass</title>', false);
+        $wsRes->assertSee('<title inertia>' . e($topic->title) . ' | ICRW Masterclass</title>', false);
 
         // Sitemap must include curriculum detail URLs
         $sitemapRes = $this->get(route('sitemap'));

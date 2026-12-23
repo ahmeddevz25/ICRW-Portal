@@ -9,6 +9,7 @@ use App\Models\Permission;
 use App\Models\ActivityLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Database\Seeders\AdminRbacSeeder;
+use Inertia\Testing\AssertableInertia as Assert;
 
 class AdminPortalTest extends TestCase
 {
@@ -24,8 +25,7 @@ class AdminPortalTest extends TestCase
     {
         $response = $this->get('/admin/login');
         $response->assertStatus(200);
-        $response->assertSee('Executive Portal');
-        $response->assertSee('Administrative Email');
+        $response->assertInertia(fn (Assert $page) => $page->component('Admin/Auth/Login'));
     }
 
     public function test_unauthenticated_user_cannot_access_admin_dashboard(): void
@@ -50,7 +50,11 @@ class AdminPortalTest extends TestCase
 
         $dashboardResponse = $this->actingAs($admin)->get('/admin/dashboard');
         $dashboardResponse->assertStatus(200);
-        $dashboardResponse->assertSee('ICRW Executive Governance');
+        $dashboardResponse->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Dashboard')
+            ->has('kpis')
+            ->has('visitorStats')
+        );
     }
 
     public function test_super_admin_can_access_users_management(): void
@@ -59,7 +63,10 @@ class AdminPortalTest extends TestCase
 
         $response = $this->actingAs($admin)->get('/admin/users');
         $response->assertStatus(200);
-        $response->assertSee('Administrative Users');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Users/Index')
+            ->has('roles')
+        );
     }
 
     public function test_super_admin_can_access_roles_management(): void
@@ -68,8 +75,11 @@ class AdminPortalTest extends TestCase
 
         $response = $this->actingAs($admin)->get('/admin/roles');
         $response->assertStatus(200);
-        $response->assertSee('Roles Management');
-        $response->assertSee('Super Administrator');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Roles/Index')
+            ->has('roles')
+            ->has('groupedPermissions')
+        );
     }
 
     public function test_admin_can_update_role_permissions(): void
@@ -120,7 +130,10 @@ class AdminPortalTest extends TestCase
 
         $response = $this->actingAs($admin)->get('/admin/permissions');
         $response->assertStatus(200);
-        $response->assertSee('Permissions Management');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Permissions/Index')
+            ->has('permissions')
+        );
 
         // Verify DataTables AJAX endpoint
         $ajaxResponse = $this->actingAs($admin)->getJson('/admin/permissions');
@@ -134,7 +147,11 @@ class AdminPortalTest extends TestCase
 
         $response = $this->actingAs($admin)->get('/admin/logs');
         $response->assertStatus(200);
-        $response->assertSee('Audit Trail & Activity Logs');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Logs/Index')
+            ->has('modules')
+            ->has('actions')
+        );
     }
 
     public function test_cache_clear_endpoint_returns_json_success(): void

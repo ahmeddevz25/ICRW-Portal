@@ -9,6 +9,7 @@ use App\Models\User;
 use Database\Seeders\AdminRbacSeeder;
 use Database\Seeders\CmsContentSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class CmsPortalTest extends TestCase
@@ -29,8 +30,10 @@ class CmsPortalTest extends TestCase
     {
         $response = $this->actingAs($this->admin)->get('/admin/cms/pages');
         $response->assertStatus(200);
-        $response->assertSee('Content Management');
-        $response->assertSee('Website Pages Directory');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Cms/Pages/Index')
+            ->has('stats')
+        );
 
         $ajax = $this->actingAs($this->admin)->getJson('/admin/cms/pages');
         $ajax->assertStatus(200);
@@ -135,7 +138,10 @@ class CmsPortalTest extends TestCase
     {
         $view = $this->actingAs($this->admin)->get('/admin/cms/settings');
         $view->assertStatus(200);
-        $view->assertSee('Site Settings');
+        $view->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Cms/Settings/Index')
+            ->has('groupedSettings')
+        );
 
         $post = $this->actingAs($this->admin)->post('/admin/cms/settings', [
             'settings' => [
@@ -148,7 +154,9 @@ class CmsPortalTest extends TestCase
 
         $home = $this->get('/');
         $home->assertStatus(200);
-        $home->assertSee('Where Great Ideas Become Words');
+        $home->assertInertia(fn (Assert $page) => $page
+            ->where('siteSettings.brand_motto', 'Where Great Ideas Become Words')
+        );
         $home->assertSee('test-gsc-token-123');
     }
 
@@ -181,7 +189,9 @@ class CmsPortalTest extends TestCase
         $resOff->assertJsonStructure(['stats' => ['total_pages', 'active_pages', 'total_sections', 'avg_seo']]);
 
         // Public Home now shows clean branded unavailable view (503)
-        $this->get('/')->assertStatus(503)->assertSee('Temporarily Offline');
+        $this->get('/')
+            ->assertStatus(503)
+            ->assertInertia(fn (Assert $page) => $page->component('Public/PageUnavailable'));
 
         // Re-activate via AJAX
         $resOn = $this->actingAs($this->admin)->patchJson("/admin/cms/pages/{$homePage->id}/toggle-status");
@@ -199,7 +209,7 @@ class CmsPortalTest extends TestCase
         // Active by default -> shown in navbar
         $homeActive = $this->get('/');
         $homeActive->assertStatus(200);
-        $homeActive->assertSee(route('faculty'), false);
+        $homeActive->assertInertia(fn (Assert $page) => $page->where('nav.showFaculty', true));
 
         // Deactivate Faculty via AJAX
         $this->actingAs($this->admin)
@@ -210,7 +220,7 @@ class CmsPortalTest extends TestCase
         // Navbar & Footer on Home immediately hide /faculty link
         $homeHidden = $this->get('/');
         $homeHidden->assertStatus(200);
-        $homeHidden->assertDontSee('href="' . route('faculty') . '"', false);
+        $homeHidden->assertInertia(fn (Assert $page) => $page->where('nav.showFaculty', false));
 
         // Direct visit to /faculty returns 503 unavailable
         $this->get('/faculty')->assertStatus(503);
@@ -221,7 +231,7 @@ class CmsPortalTest extends TestCase
             ->assertStatus(200)
             ->assertJson(['status' => true, 'is_active' => true]);
 
-        $this->get('/')->assertSee(route('faculty'), false);
+        $this->get('/')->assertInertia(fn (Assert $page) => $page->where('nav.showFaculty', true));
         $this->get('/faculty')->assertStatus(200)->assertDontSee('index/styles.css', false);
     }
 
@@ -283,11 +293,14 @@ class CmsPortalTest extends TestCase
             ])
             ->assertRedirect("/admin/cms/pages/{$facultyPage->id}/sections");
 
-        // 2. Open Home page Faculty Showcase edit screen -> all 3 members appear as checkboxes
+        // 2. Open Home page Faculty Showcase edit screen -> all 3 members appear as selectable master profiles
         $editScreen = $this->actingAs($this->admin)
             ->get("/admin/cms/pages/{$homePage->id}/sections/{$homeFacultySec->id}/edit");
         $editScreen->assertStatus(200);
-        $editScreen->assertSee('data[selected_faculty_anchors][]', false);
+        $editScreen->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Cms/Sections/Form')
+            ->has('masterFacultyProfiles', 3)
+        );
         $editScreen->assertSee('Dr. Syrrina Ahsan Ali Haque');
         $editScreen->assertSee('Ms. Amber Arif');
         $editScreen->assertSee('Dr. Tariq Mehmood');
@@ -310,19 +323,17 @@ class CmsPortalTest extends TestCase
             ])
             ->assertRedirect("/admin/cms/pages/{$homePage->id}/sections");
 
-        // 4. Verify Home page #faculty-section renders ONLY selected members & excludes unchecked member
+        // 4. Verify Home page facultyMembers prop renders ONLY selected members & excludes unchecked member
         $homeRes = $this->get('/');
         $homeRes->assertStatus(200);
-        preg_match('/<section[^>]*id="faculty-section"[^>]*>.*?<\/section>/s', $homeRes->getContent(), $matches);
-        $this->assertNotEmpty($matches, 'Home #faculty-section was not found.');
-        $facultySectionHtml = $matches[0];
-
-        $this->assertStringContainsString('Dr. Tariq Mehmood', $facultySectionHtml);
-        $this->assertStringContainsString('Rigorous inquiry turns raw observation into enduring scholarship.', $facultySectionHtml);
-        $this->assertStringContainsString(route('faculty') . '#dr-tariq', $facultySectionHtml);
-        $this->assertStringContainsString(route('faculty') . '#dr-syrrina', $facultySectionHtml);
-        $this->assertStringNotContainsString(route('faculty') . '#ms-amber', $facultySectionHtml);
-        $this->assertStringNotContainsString('Ms. Amber Arif', $facultySectionHtml);
+        $homeRes->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Home')
+            ->has('facultyMembers', 2)
+            ->where('facultyMembers.0.anchor', 'dr-syrrina')
+            ->where('facultyMembers.1.anchor', 'dr-tariq')
+            ->where('facultyMembers.1.name', 'Dr. Tariq Mehmood')
+            ->where('facultyMembers.1.quote', 'Rigorous inquiry turns raw observation into enduring scholarship.')
+        );
 
         // 5. Edit Dr. Tariq on the Faculty page ONLY -> Home page automatically reflects updated role & quote
         $profilesPayload[count($profilesPayload) - 1]['role'] = 'Chair of Research Methodology • ICRW';
@@ -363,12 +374,15 @@ class CmsPortalTest extends TestCase
         $chosenWorkshop = $allWorkshops->first();
         $uncheckedWorkshop = $allWorkshops->last();
 
-        // 1. Open Workshop Spotlight edit screen -> checkboxes from Live Workshops appear
+        // 1. Open Workshop Spotlight edit screen -> all live workshops passed for checkbox picker
         $editSpotlight = $this->actingAs($this->admin)
             ->get("/admin/cms/pages/{$homePage->id}/sections/{$spotlightSec->id}/edit");
         $editSpotlight->assertStatus(200);
-        $editSpotlight->assertSee('data[featured_workshop_ids][]', false);
-        $editSpotlight->assertSee($chosenWorkshop->title);
+        $editSpotlight->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Cms/Sections/Form')
+            ->has('liveWorkshops')
+        );
+        $editSpotlight->assertSee($chosenWorkshop->title, false);
 
         // 2. Check ONLY the first workshop -> syncs is_featured directly in workshops table
         $this->actingAs($this->admin)
@@ -407,7 +421,10 @@ class CmsPortalTest extends TestCase
 
         $homeRes = $this->get('/');
         $homeRes->assertStatus(200);
-        $homeRes->assertSee("openFacultyModal('ms-amber')", false);
-        $homeRes->assertSee('Ms. Amber Arif');
+        $homeRes->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Home')
+            ->where('heroFaculty.anchor', 'ms-amber')
+            ->where('heroFaculty.name', 'Ms. Amber Arif')
+        );
     }
 }

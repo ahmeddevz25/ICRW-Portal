@@ -7,12 +7,13 @@ use App\Models\Permission;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class PermissionController extends Controller
 {
     public function index(Request $request)
     {
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = Permission::query();
 
             $search = $request->input('search.value');
@@ -78,7 +79,17 @@ class PermissionController extends Controller
             ]);
         }
 
-        return view('admin.permissions.show-permissions');
+        $permissionsList = Permission::orderBy('module')->orderBy('id')->get()->map(fn ($p) => [
+            'id'          => $p->id,
+            'name'        => $p->name,
+            'slug'        => $p->slug,
+            'module'      => $p->module ?? 'system',
+            'description' => $p->description,
+        ])->values();
+
+        return Inertia::render('Admin/Permissions/Index', [
+            'permissions' => $permissionsList,
+        ]);
     }
 
     public function store(Request $request)
@@ -104,7 +115,7 @@ class PermissionController extends Controller
 
         ActivityLogger::log('Permissions', 'CREATE', "Created permission: {$permission->name} ({$permission->slug})");
 
-        if ($request->ajax()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "Permission '{$permission->name}' created successfully.",
@@ -138,7 +149,7 @@ class PermissionController extends Controller
 
         ActivityLogger::log('Permissions', 'UPDATE', "Updated permission title: {$permission->name}");
 
-        if ($request->ajax()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "Permission updated successfully.",
@@ -158,7 +169,7 @@ class PermissionController extends Controller
 
         ActivityLogger::log('Permissions', 'DELETE', "Deleted permission: {$name}");
 
-        if ($request->ajax()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             return response()->json([
                 'success' => true,
                 'message' => "Permission '{$name}' was deleted.",

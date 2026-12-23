@@ -8,6 +8,7 @@ use App\Models\WorkshopCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Helpers\ActivityLogger;
+use Inertia\Inertia;
 
 class CurriculumTopicController extends Controller
 {
@@ -16,7 +17,7 @@ class CurriculumTopicController extends Controller
      */
     public function index(Request $request)
     {
-        if ($request->ajax() || $request->wantsJson()) {
+        if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = CurriculumTopic::with('category');
 
             if ($request->filled('category_id')) {
@@ -110,7 +111,35 @@ class CurriculumTopicController extends Controller
         $totalTopics = CurriculumTopic::count();
         $activeTopics = CurriculumTopic::where('is_active', true)->count();
 
-        return view('admin.curriculum.index', compact('categories', 'totalTopics', 'activeTopics'));
+        $topicsList = CurriculumTopic::with('category')
+            ->orderBy('category_id')
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn ($t) => [
+                'id'             => $t->id,
+                'category_id'    => $t->category_id,
+                'category_name'  => $t->category?->name ?? 'Stream',
+                'code'           => $t->code,
+                'slug'           => $t->slug,
+                'title'          => $t->title,
+                'topic_type'     => $t->topic_type,
+                'schedule_label' => $t->schedule_label,
+                'duration_label' => $t->duration_label,
+                'lead_summary'   => $t->lead_summary,
+                'overview'       => $t->overview,
+                'modules'        => is_array($t->modules) ? $t->modules : [],
+                'outcomes'       => is_array($t->outcomes) ? $t->outcomes : [],
+                'audience'       => $t->audience,
+                'is_active'      => (bool) $t->is_active,
+                'preview_url'    => route('workshop.details') . '?id=' . urlencode($t->code ?: $t->slug),
+            ])->values();
+
+        return Inertia::render('Admin/Curriculum/Index', [
+            'topics'       => $topicsList,
+            'categories'   => $categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug])->values(),
+            'totalTopics'  => $totalTopics,
+            'activeTopics' => $activeTopics,
+        ]);
     }
 
     public function show($id)
