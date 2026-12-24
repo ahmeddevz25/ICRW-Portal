@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Support\Carbon;
 use App\Helpers\ActivityLogger;
 use Inertia\Inertia;
 
@@ -20,6 +21,8 @@ class WorkshopController extends Controller
 {
     public function index(Request $request)
     {
+        Workshop::syncExpiredWorkshops();
+
         if (($request->ajax() || $request->wantsJson()) && !$request->header('X-Inertia')) {
             $query = Workshop::with(['category', 'creator', 'registrations']);
 
@@ -186,8 +189,11 @@ class WorkshopController extends Controller
                 'instructor_name'   => $ws->instructor_name ?: ($ws->creator?->name ?? 'ICRW Faculty'),
                 'instructor_title'  => $ws->instructor_title ?: '',
                 'instructor_avatar' => $ws->instructor_avatar ? cms_image($ws->instructor_avatar) : null,
-                'schedule_time'     => $ws->schedule_time,
-                'duration'          => $ws->duration,
+                'schedule_time'        => $ws->schedule_time,
+                'scheduled_at'         => $ws->scheduled_at ? Carbon::parse($ws->getRawOriginal('scheduled_at'), config('app.timezone', 'Asia/Karachi'))->format('Y-m-d\TH:i') : '',
+                'scheduled_at_display' => $ws->scheduled_at ? Carbon::parse($ws->getRawOriginal('scheduled_at'), config('app.timezone', 'Asia/Karachi'))->format('d M Y, h:i A') . ' PKT' : '',
+                'is_expired'           => (bool) $ws->is_expired,
+                'duration'             => $ws->duration,
                 'fee'               => (float) $ws->fee,
                 'zoom_link'         => $ws->zoom_link,
                 'zoom_passcode'     => $ws->zoom_passcode,
@@ -250,6 +256,7 @@ class WorkshopController extends Controller
             'total_seats'   => ['nullable', 'integer', 'min:1'],
             'duration'      => ['required', 'string', 'max:100'],
             'schedule_time' => ['required', 'string', 'max:150'],
+            'scheduled_at'  => ['nullable', 'date'],
             'venue_or_link' => ['nullable', 'string', 'max:255'],
             'zoom_link'     => ['nullable', 'string', 'max:255'],
             'zoom_passcode' => ['nullable', 'string', 'max:100'],
@@ -307,7 +314,16 @@ class WorkshopController extends Controller
             $instructorAvatar = !empty($validated['instructor_avatar']) ? $validated['instructor_avatar'] : ($matchedByName['image'] ?? ($creatorUser?->avatar ?: 'index/assets/faculty_syrrina.jpg'));
         }
 
-        $workshop = Workshop::create([
+        $tz = config('app.timezone', 'Asia/Karachi');
+        $scheduledAt = null;
+        $isPastSchedule = false;
+        if (!empty($validated['scheduled_at'])) {
+            $parsedScheduled = Carbon::parse($validated['scheduled_at'], $tz);
+            $scheduledAt = $parsedScheduled->format('Y-m-d H:i:s');
+            $isPastSchedule = Carbon::now($tz)->greaterThanOrEqualTo($parsedScheduled);
+        }
+
+        $createPayload = [
             'category_id'       => $validated['category_id'],
             'created_by'        => $validated['created_by'] ?? auth()->id(),
             'instructor_name'   => $instructorName,
@@ -331,10 +347,16 @@ class WorkshopController extends Controller
             'outcomes'          => $validated['outcomes'] ?? [],
             'takeaways'         => array_values(array_filter($validated['takeaways'] ?? [])),
             'audience'          => $validated['audience'] ?? null,
-            'is_featured'       => $request->boolean('is_featured', false),
-            'is_active'         => $request->boolean('is_active', true),
-            'status'            => $validated['status'] ?? 'upcoming',
-        ]);
+            'is_featured'       => $isPastSchedule ? false : $request->boolean('is_featured', false),
+            'is_active'         => $isPastSchedule ? false : $request->boolean('is_active', true),
+            'status'            => $isPastSchedule ? 'completed' : ($validated['status'] ?? 'upcoming'),
+        ];
+
+        if (Workshop::hasScheduledAtColumn()) {
+            $createPayload['scheduled_at'] = $scheduledAt;
+        }
+
+        $workshop = Workshop::create($createPayload);
 
         ActivityLogger::log('Workshops', 'CREATE', "Created masterclass: {$workshop->title} ({$workshop->code})");
 
@@ -365,6 +387,7 @@ class WorkshopController extends Controller
             'total_seats'            => ['nullable', 'integer', 'min:1'],
             'duration'               => ['required', 'string', 'max:100'],
             'schedule_time'          => ['required', 'string', 'max:150'],
+            'scheduled_at'           => ['nullable', 'date'],
             'venue_or_link'          => ['nullable', 'string', 'max:255'],
             'zoom_link'              => ['nullable', 'string', 'max:255'],
             'zoom_passcode'          => ['nullable', 'string', 'max:100'],
@@ -379,6 +402,32 @@ class WorkshopController extends Controller
             'outcomes'               => ['nullable', 'array'],
             'takeaways'              => ['nullable', 'array'],
         ]);
+
+        $tz = config('app.timezone', 'Asia/Karachi');
+        $hasScheduledCol = Workshop::hasScheduledAtColumn();
+        $scheduledAt = $hasScheduledCol ? $workshop->getRawOriginal('scheduled_at') : null;
+        $isPastSchedule = false;
+        $isFutureSchedule = false;
+
+        if ($request->has('scheduled_at')) {
+            if (!empty($validated['scheduled_at'])) {
+                $parsedScheduled = Carbon::parse($validated['scheduled_at'], $tz);
+                $scheduledAt = $parsedScheduled->format('Y-m-d H:i:s');
+                $isPastSchedule = Carbon::now($tz)->greaterThanOrEqualTo($parsedScheduled);
+                $isFutureSchedule = !$isPastSchedule;
+            } else {
+                $scheduledAt = null;
+            }
+        } elseif ($scheduledAt) {
+            $isPastSchedule = Carbon::now($tz)->greaterThanOrEqualTo(Carbon::parse($scheduledAt, $tz));
+        }
+
+        $nextStatus = $validated['status'] ?? $workshop->status;
+        if ($isPastSchedule) {
+            $nextStatus = 'completed';
+        } elseif ($isFutureSchedule && $nextStatus === 'completed') {
+            $nextStatus = 'upcoming';
+        }
 
         $updateData = [
             'category_id'   => $validated['category_id'],
@@ -397,10 +446,14 @@ class WorkshopController extends Controller
             'outcomes'      => $validated['outcomes'] ?? $workshop->outcomes,
             'takeaways'     => isset($validated['takeaways']) ? array_values(array_filter($validated['takeaways'])) : $workshop->takeaways,
             'audience'      => $validated['audience'] ?? $workshop->audience,
-            'is_featured'   => $request->boolean('is_featured', false),
-            'is_active'     => $request->boolean('is_active', true),
-            'status'        => $validated['status'] ?? $workshop->status,
+            'is_featured'   => $isPastSchedule ? false : $request->boolean('is_featured', false),
+            'is_active'     => $isPastSchedule ? false : $request->boolean('is_active', true),
+            'status'        => $nextStatus,
         ];
+
+        if ($hasScheduledCol) {
+            $updateData['scheduled_at'] = $scheduledAt;
+        }
 
         if (!empty($validated['faculty_anchor'])) {
             $facultyProfile = CmsService::getFacultyProfileByAnchor($validated['faculty_anchor']);
@@ -523,6 +576,13 @@ class WorkshopController extends Controller
     public function toggleFeatured(Request $request, $id)
     {
         $workshop = Workshop::findOrFail($id);
+        if (!$workshop->is_featured && $workshop->is_expired) {
+            return response()->json([
+                'success' => false,
+                'message' => "Cannot feature '{$workshop->title}' because its scheduled date and time have already passed. Edit the workshop and set a future date/time first.",
+            ], 422);
+        }
+
         $workshop->is_featured = !$workshop->is_featured;
         $workshop->save();
 
@@ -538,6 +598,13 @@ class WorkshopController extends Controller
     public function toggleActive(Request $request, $id)
     {
         $workshop = Workshop::findOrFail($id);
+        if (!$workshop->is_active && $workshop->is_expired) {
+            return response()->json([
+                'success' => false,
+                'message' => "Cannot activate '{$workshop->title}' because its scheduled date and time have already passed. Edit the workshop and set a future date/time first.",
+            ], 422);
+        }
+
         $workshop->is_active = !$workshop->is_active;
         $workshop->save();
 

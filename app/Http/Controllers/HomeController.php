@@ -75,10 +75,13 @@ class HomeController extends Controller
             ];
         })->values()->all();
 
-        // 2. Featured Live Workshops grouped by stream (for Home Spotlight & Multi-Workshop Auto-Carousel)
+        // 2. Auto-expire past workshops, then load active Featured Live Workshops for Home Spotlight
+        Workshop::syncExpiredWorkshops();
+
         $featuredWorkshops = Workshop::with(['category', 'creator'])
             ->where('is_active', true)
             ->where('is_featured', true)
+            ->notExpired()
             ->orderBy('id')
             ->get();
 

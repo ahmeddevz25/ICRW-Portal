@@ -42,10 +42,13 @@ class StudentDashboardController extends Controller
         // Enrolled workshop IDs to avoid duplicate prompts
         $enrolledWorkshopIds = $registrations->pluck('workshop_id')->filter()->toArray();
 
-        // Fetch active upcoming workshops
+        // Auto-expire past workshops, then fetch active upcoming workshops
+        Workshop::syncExpiredWorkshops();
+
         $upcomingWorkshops = Workshop::with(['category', 'creator'])
             ->where('is_active', true)
             ->where('status', 'upcoming')
+            ->notExpired()
             ->orderBy('id')
             ->get();
 

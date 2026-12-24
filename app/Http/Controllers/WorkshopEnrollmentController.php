@@ -22,8 +22,11 @@ class WorkshopEnrollmentController extends Controller
      */
     public function getWorkshopInfo($id)
     {
+        Workshop::syncExpiredWorkshops();
+
         $workshop = Workshop::with('category')
             ->where('is_active', true)
+            ->notExpired()
             ->where(function ($query) use ($id) {
                 if (is_numeric($id)) {
                     $query->where('id', (int) $id)->orWhere('code', (string) $id);
@@ -31,7 +34,14 @@ class WorkshopEnrollmentController extends Controller
                     $query->where('code', $id)->orWhere('slug', $id);
                 }
             })
-            ->firstOrFail();
+            ->first();
+
+        if (!$workshop) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Registration for this workshop is closed because its scheduled date and time have passed or it is no longer active.',
+            ], 422);
+        }
 
         $isEnrolled = false;
         $existingReg = null;
@@ -96,7 +106,15 @@ class WorkshopEnrollmentController extends Controller
             'payment_proof'  => ['nullable', 'file', 'mimes:jpeg,png,jpg,pdf', 'max:5120'], // 5MB max
         ]);
 
-        $workshop = Workshop::with('category')->where('is_active', true)->findOrFail($validated['workshop_id']);
+        Workshop::syncExpiredWorkshops();
+
+        $workshop = Workshop::with('category')->findOrFail($validated['workshop_id']);
+        if (!$workshop->is_active || $workshop->is_expired) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Registration for this workshop has closed because its scheduled date and time have passed.',
+            ], 422);
+        }
 
         $studentEmail = strtolower(trim($validated['student_email']));
 

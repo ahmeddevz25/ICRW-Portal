@@ -44,6 +44,7 @@ const form = ref({
     workshop_type: '',
     faculty_anchor: '',
     schedule_time: '',
+    scheduled_at: '',
     duration: '120-Min Live Intensive',
     fee: 3500,
     zoom_link: '',
@@ -103,6 +104,7 @@ function openCreate() {
         workshop_type: '',
         faculty_anchor: props.facultyProfiles[0]?.anchor || '',
         schedule_time: '',
+        scheduled_at: '',
         duration: '120-Min Live Intensive',
         fee: 3500,
         zoom_link: '',
@@ -144,6 +146,7 @@ function openEdit(ws) {
         workshop_type: ws.workshop_type || '',
         faculty_anchor: matchedProfile?.anchor || '',
         schedule_time: ws.schedule_time || '',
+        scheduled_at: ws.scheduled_at || '',
         duration: ws.duration || '120-Min Live Intensive',
         fee: ws.fee ?? 3500,
         zoom_link: ws.zoom_link || '',
@@ -172,6 +175,21 @@ function applyCurriculumPreset() {
         form.value.takeaways = [...topic.outcomes];
     }
     toast.success('Workshop fields pre-filled from Curriculum Directory.');
+}
+
+function syncScheduleLabelFromDatetime() {
+    if (!form.value.scheduled_at) return;
+    const d = new Date(form.value.scheduled_at);
+    if (Number.isNaN(d.getTime())) return;
+
+    const matchMins = String(form.value.duration || '').match(/(\d+)\s*-?\s*min/i);
+    const durationMins = matchMins ? parseInt(matchMins[1], 10) : 120;
+    const end = new Date(d.getTime() + durationMins * 60000);
+
+    const dayStr = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    const startStr = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    const endStr = end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    form.value.schedule_time = `${dayStr} • ${startStr} – ${endStr} PKT`;
 }
 
 function addTakeaway() {
@@ -214,6 +232,7 @@ async function generateZoomMeeting(meetingType = 1) {
                 form.value.status = 'ongoing';
             }
             if (meetingType === 2) {
+                form.value.scheduled_at = `${schedDate.value}T${schedTime.value}`;
                 form.value.duration = `${schedDuration.value}-Min Live Intensive`;
                 showScheduler.value = false;
             }
@@ -288,6 +307,7 @@ async function toggleWorkshopFlag(ws, type) {
             router.reload({ preserveScroll: true });
         } else {
             toast.error(data.message || 'Failed to update status.');
+            router.reload({ preserveScroll: true });
         }
     } catch (e) {
         toast.error('Failed to update workshop status.');
@@ -410,13 +430,20 @@ async function deleteWorkshop(ws) {
                             <td>
                                 <div class="d-flex align-items-center gap-1 flex-wrap">
                                     <span class="fw-bold text-dark">{{ ws.title }}</span>
-                                    <span v-if="ws.is_featured" class="badge bg-label-warning" style="font-size: 10px;">
+                                    <span v-if="ws.is_featured && !ws.is_expired" class="badge bg-label-warning" style="font-size: 10px;">
                                         <i class="bx bxs-star"></i> Featured
+                                    </span>
+                                    <span v-if="ws.is_expired" class="badge bg-label-danger" style="font-size: 10px;">
+                                        <i class="bx bx-time"></i> Expired / Closed
                                     </span>
                                 </div>
                                 <div class="small text-muted mt-1" style="font-size: 11px;">
                                     <span class="badge bg-label-secondary font-monospace me-1">{{ ws.code }}</span>
                                     <i class="bx bx-time-five"></i> {{ ws.schedule_time }}
+                                </div>
+                                <div v-if="ws.scheduled_at_display" class="small mt-0.5" :class="ws.is_expired ? 'text-danger' : 'text-success'" style="font-size: 10.5px;">
+                                    <i class="bx bx-calendar-check me-0.5"></i>
+                                    {{ ws.is_expired ? 'Ended:' : 'Auto-closes:' }} {{ ws.scheduled_at_display }}
                                 </div>
                             </td>
                             <td>
@@ -543,15 +570,22 @@ async function deleteWorkshop(ws) {
                         <div class="p-3 rounded-3 mb-4" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
                             <h6 class="fw-bold text-dark mb-3"><i class="bx bx-time-five text-success me-1"></i> 2. Schedule, Fee &amp; Zoom Credentials</h6>
                             <div class="row g-3">
-                                <div class="col-md-5">
-                                    <label class="form-label small fw-semibold">Live Schedule Date &amp; Time <span class="text-danger">*</span></label>
-                                    <input v-model="form.schedule_time" type="text" class="form-control" required placeholder="Sunday • 3:00 PM – 5:00 PM PKT" />
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Session Date &amp; Time (PKT) <small class="text-success">(Auto-Expire)</small></label>
+                                    <input v-model="form.scheduled_at" type="datetime-local" class="form-control" @change="syncScheduleLabelFromDatetime" />
+                                    <small class="text-muted d-block mt-1" style="font-size: 11px;">
+                                        Auto-hides from Home &amp; closes enrollment once this date/time passes.
+                                    </small>
                                 </div>
                                 <div class="col-md-4">
+                                    <label class="form-label small fw-semibold">Display Schedule Label <span class="text-danger">*</span></label>
+                                    <input v-model="form.schedule_time" type="text" class="form-control" required placeholder="Saturday, Dec 26 • 7:00 PM – 9:00 PM PKT" />
+                                </div>
+                                <div class="col-md-2">
                                     <label class="form-label small fw-semibold">Duration <span class="text-danger">*</span></label>
                                     <input v-model="form.duration" type="text" class="form-control" required />
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-2">
                                     <label class="form-label small fw-semibold">Fee (PKR) <span class="text-danger">*</span></label>
                                     <input v-model.number="form.fee" type="number" min="0" step="100" class="form-control" required />
                                 </div>

@@ -695,4 +695,102 @@ class WorkshopSystemTest extends TestCase
         $wsRes->assertStatus(200)->assertJson(['success' => true]);
         $this->assertFalse(Workshop::where('title', 'Unlimited Capacity Writing Clinic')->first()->is_sold_out);
     }
+
+    public function test_expired_workshop_automatically_disables_hides_from_home_and_blocks_enrollment()
+    {
+        $tz = config('app.timezone', 'Asia/Karachi');
+
+        $expiredWs = Workshop::create([
+            'category_id'   => $this->category->id,
+            'created_by'    => $this->faculty1->id,
+            'title'         => 'Past Expired Masterclass',
+            'slug'          => 'past-expired-masterclass',
+            'code'          => 'WS-LIVE-EXPIRED1',
+            'workshop_type' => 'Live Clinic',
+            'lead_summary'  => 'Workshop whose date and time already passed.',
+            'schedule_time' => 'Yesterday • 7:00 PM PKT',
+            'scheduled_at'  => now($tz)->subHours(2)->format('Y-m-d H:i:s'),
+            'duration'      => '120-Min Live',
+            'fee'           => 3000,
+            'total_seats'   => 9999,
+            'is_featured'   => true,
+            'is_active'     => true,
+            'status'        => 'upcoming',
+        ]);
+
+        $futureWs = Workshop::create([
+            'category_id'   => $this->category->id,
+            'created_by'    => $this->faculty1->id,
+            'title'         => 'Upcoming Future Masterclass',
+            'slug'          => 'upcoming-future-masterclass',
+            'code'          => 'WS-LIVE-FUTURE1',
+            'workshop_type' => 'Live Clinic',
+            'lead_summary'  => 'Workshop scheduled in the future.',
+            'schedule_time' => 'Next Week • 7:00 PM PKT',
+            'scheduled_at'  => now($tz)->addDays(5)->format('Y-m-d H:i:s'),
+            'duration'      => '120-Min Live',
+            'fee'           => 3500,
+            'total_seats'   => 9999,
+            'is_featured'   => true,
+            'is_active'     => true,
+            'status'        => 'upcoming',
+        ]);
+
+        // 1. Visiting Home automatically expires the past workshop and hides it while showing the future one
+        $homeRes = $this->get(route('home'));
+        $homeRes->assertStatus(200);
+        $homeRes->assertDontSee('Past Expired Masterclass');
+        $homeRes->assertSee('Upcoming Future Masterclass');
+
+        $expiredWs->refresh();
+        $this->assertFalse($expiredWs->is_active);
+        $this->assertFalse($expiredWs->is_featured);
+        $this->assertSame('completed', $expiredWs->status);
+        $this->assertTrue($expiredWs->is_expired);
+
+        // 2. Public enrollment API rejects expired workshop
+        $infoRes = $this->getJson(route('public.workshops.info', $expiredWs->id));
+        $infoRes->assertStatus(422)->assertJson(['success' => false]);
+
+        $enrollRes = $this->postJson(route('public.workshops.enroll'), [
+            'workshop_id'   => $expiredWs->id,
+            'student_name'  => 'Late Applicant',
+            'student_email' => 'late.applicant@example.com',
+            'student_phone' => '03001112233',
+        ]);
+        $enrollRes->assertStatus(422)->assertJson(['success' => false]);
+
+        // 3. Admin cannot toggle expired workshop back ON without updating to a future date
+        $this->actingAs($this->superAdmin)
+            ->patchJson(route('workshops.toggle-active', $expiredWs->id))
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        $this->actingAs($this->superAdmin)
+            ->patchJson(route('workshops.toggle-featured', $expiredWs->id))
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
+
+        // 4. Updating scheduled_at to a future date re-enables status as upcoming
+        $rescheduleRes = $this->actingAs($this->superAdmin)->putJson(route('workshops.update', $expiredWs->id), [
+            'category_id'   => $this->category->id,
+            'title'         => 'Past Expired Masterclass',
+            'workshop_type' => 'Live Clinic',
+            'lead_summary'  => 'Rescheduled to future date.',
+            'schedule_time' => 'Next Month • 7:00 PM PKT',
+            'scheduled_at'  => now($tz)->addDays(10)->format('Y-m-d\TH:i'),
+            'duration'      => '120-Min Live',
+            'fee'           => 3000,
+            'is_active'     => 1,
+            'is_featured'   => 1,
+            'status'        => 'completed',
+        ]);
+        $rescheduleRes->assertStatus(200)->assertJson(['success' => true]);
+
+        $expiredWs->refresh();
+        $this->assertTrue($expiredWs->is_active);
+        $this->assertTrue($expiredWs->is_featured);
+        $this->assertSame('upcoming', $expiredWs->status);
+        $this->assertFalse($expiredWs->is_expired);
+    }
 }
