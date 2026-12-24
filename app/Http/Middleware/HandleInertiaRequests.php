@@ -68,7 +68,13 @@ class HandleInertiaRequests extends Middleware
             || $request->is('roles*')
             || $request->is('permissions*')
             || $request->is('logs*')
-            || $request->is('visitors*');
+            || $request->is('visitors*')
+            || $request->is('demo/admin*')
+            || $request->is('demo/users*')
+            || $request->is('demo/roles*')
+            || $request->is('demo/permissions*')
+            || $request->is('demo/logs*')
+            || $request->is('demo/visitors*');
 
         $pendingRegistrationsCount = 0;
         $todayVisitorsCount = 0;
