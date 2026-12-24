@@ -84,28 +84,28 @@ onUnmounted(() => {
 
 <template>
     <PublicLayout title="Faculty & Experts on Board | ICRW">
-        <!-- EXACT ORIGINAL ANIMATED HERO BANNER (Uses faculty.css) -->
-        <section class="hero-section" style="padding: 70px 0 50px;">
+        <!-- COMPACT ANIMATED HERO BANNER (Uses faculty.css) -->
+        <section class="hero-section faculty-hero-compact" style="padding: 38px 0 34px !important; min-height: auto !important; height: auto !important;">
             <div class="hero-bg-overlay"></div>
-            <div class="container text-center" style="max-width: 860px; margin: 0 auto; text-align: center; position: relative; z-index: 2;">
-                <span class="hero-badge-tag">
+            <div class="container text-center" style="max-width: 820px; margin: 0 auto; text-align: center; position: relative; z-index: 2;">
+                <span class="hero-badge-tag" style="margin-bottom: 12px; padding: 5px 13px; font-size: 0.74rem;">
                     <span class="pulse"></span>
                     <span>{{ hero?.badge_text || 'Distinguished Academic Leadership' }}</span>
                 </span>
-                <h1 class="hero-title" style="font-size: clamp(2rem, 3.5vw, 2.9rem); margin-bottom: 16px; min-height: auto;">
+                <h1 class="hero-title" style="font-size: clamp(1.85rem, 3vw, 2.5rem); margin-bottom: 10px; min-height: auto !important; line-height: 1.15;">
                     {{ hero?.title || 'Faculty & Experts on Board' }}
                 </h1>
-                <p class="hero-subtitle" style="font-size: 1.05rem; margin-bottom: 24px; margin-left: auto; margin-right: auto;">
+                <p class="hero-subtitle" style="font-size: 0.98rem; line-height: 1.55; margin-bottom: 12px; margin-left: auto; margin-right: auto; max-width: 720px;">
                     {{ hero?.subtitle || '"The Institute brings together internationally acclaimed writers, poets, scholars, researchers, professors, educationists, and special needs experts."' }}
                 </p>
-                <p style="color: #b0d8c2; font-size: 0.88rem; font-style: italic;">
+                <p style="color: #b0d8c2; font-size: 0.85rem; font-style: italic; margin-bottom: 0;">
                     {{ hero?.description || 'Bringing World-Class Authors and Research Supervisors Directly Into Your Classroom' }}
                 </p>
             </div>
         </section>
 
         <!-- EXACT ORIGINAL ANIMATED LEADERSHIP DETAILED SECTION (Uses faculty.css) -->
-        <section class="section-py" style="background: #ffffff;">
+        <section class="section-py" style="background: #ffffff; padding: 48px 0 60px;">
             <div class="container" style="max-width: 1100px;">
                 <div
                     v-for="(profile, pi) in profiles"

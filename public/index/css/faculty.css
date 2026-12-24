@@ -21,11 +21,14 @@
 }
 
 /* Faculty Hero Banner */
-.hero-section {
+.hero-section,
+.faculty-hero-compact {
   position: relative;
   background: linear-gradient(155deg, #05101a 0%, #0d233a 55%, #143350 100%);
   color: #ffffff;
-  padding: 70px 0 60px;
+  padding: 38px 0 34px !important;
+  min-height: auto !important;
+  height: auto !important;
   overflow: hidden;
   border-bottom: 3px solid var(--icrw-sage, #5b7b68);
 }

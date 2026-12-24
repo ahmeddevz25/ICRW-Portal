@@ -168,7 +168,7 @@
         <link href="{{ asset('index/css/style.css') }}" rel="stylesheet" />
         <link href="{{ asset('index/css/responsive.css') }}" rel="stylesheet" />
         <link href="{{ asset('index/css/custom.css?v=6.5') }}" rel="stylesheet" />
-        <link href="{{ asset('index/css/faculty.css?v=2.0') }}" rel="stylesheet" />
+        <link href="{{ asset('index/css/faculty.css?v=2.1') }}" rel="stylesheet" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css" />
         <style>
