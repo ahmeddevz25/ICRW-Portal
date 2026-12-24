@@ -320,12 +320,32 @@ onMounted(() => {
     const heroEl = heroBannerRef.value;
     let heroTriggered = false;
 
+    function scrollToPendingSection() {
+        const targetId =
+            window.__icrwPendingScrollSection ||
+            (window.location.hash ? window.location.hash.replace(/^#/, '') : '');
+        if (!targetId) return;
+        window.__icrwPendingScrollSection = null;
+        if (targetId === 'home') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+        setTimeout(() => {
+            const el = document.getElementById(targetId);
+            if (el) {
+                const top = el.getBoundingClientRect().top + window.scrollY - 90;
+                window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+            }
+        }, 80);
+    }
+
     function triggerHeroIn() {
         if (heroTriggered) return;
         heroTriggered = true;
         isPreloaderComplete = true;
         if (heroEl) heroEl.classList.add('hero-entrance-active');
         startHeroTypewriter(true);
+        scrollToPendingSection();
     }
 
     // ICRW Luxury Preloader Controller (runs on initial load; skipped on SPA return to Home)

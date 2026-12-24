@@ -32,6 +32,36 @@ function scrollToTop() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function scrollElementIntoView(sectionId) {
+    if (!sectionId || sectionId === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+    }
+    const el = document.getElementById(sectionId);
+    if (!el) return false;
+    const headerOffset = 90;
+    const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    try {
+        window.history.replaceState(null, '', `#${sectionId}`);
+    } catch {}
+    return true;
+}
+
+function goToSection(sectionId, event) {
+    if (event) event.preventDefault();
+    mobileMenuOpen.value = false;
+
+    if (scrollElementIntoView(sectionId)) {
+        return;
+    }
+
+    window.__icrwPendingScrollSection = sectionId;
+    router.visit(appLink('/'), {
+        preserveScroll: false,
+    });
+}
+
 // Auth Modal state
 const authModalOpen = ref(false);
 const authTab = ref('login');
@@ -243,16 +273,16 @@ provide('publicModals', { openAuth, openJoin, openFaculty, openDisclaimer });
                                 <Link :href="appLink('/')">Home</Link>
                             </li>
                             <li v-if="nav.showAbout">
-                                <a :href="currentPath === '/' ? '#about' : appLink('/#about')">About Us</a>
+                                <a :href="currentPath === '/' ? '#about' : appLink('/#about')" @click="goToSection('about', $event)">About Us</a>
                             </li>
                             <li v-if="nav.showFaculty" :class="{ current: currentPath === '/faculty' }">
                                 <Link :href="appLink('/faculty')">Faculty</Link>
                             </li>
                             <li v-if="nav.showElibrary">
-                                <a :href="currentPath === '/' ? '#elibrary-section' : appLink('/#elibrary-section')">E-Library</a>
+                                <a :href="currentPath === '/' ? '#elibrary-section' : appLink('/#elibrary-section')" @click="goToSection('elibrary-section', $event)">E-Library</a>
                             </li>
                             <li v-if="nav.showVerification">
-                                <a :href="currentPath === '/' ? '#certification' : appLink('/#certification')">Verification</a>
+                                <a :href="currentPath === '/' ? '#certification' : appLink('/#certification')" @click="goToSection('certification', $event)">Verification</a>
                             </li>
                             <li v-for="cp in nav.customNavPages || []" :key="cp.slug" :class="{ current: currentPath === `/page/${cp.slug}` }">
                                 <Link :href="cp.url">{{ cp.title }}</Link>
@@ -265,6 +295,7 @@ provide('publicModals', { openAuth, openJoin, openFaculty, openDisclaimer });
                             v-if="nav.showWorkshopCta"
                             :href="currentPath === '/' ? '#single-workshop' : appLink('/#single-workshop')"
                             class="header-cta-btn d-none d-xl-inline-flex"
+                            @click="goToSection('single-workshop', $event)"
                         >
                             Upcoming Workshop
                         </a>
@@ -316,7 +347,11 @@ provide('publicModals', { openAuth, openJoin, openFaculty, openDisclaimer });
                     </div>
                     <ul class="list-unstyled p-3 d-flex flex-column gap-2">
                         <li v-if="nav.showHome"><Link :href="appLink('/')" class="text-white text-decoration-none d-block py-2" @click="mobileMenuOpen = false">Home</Link></li>
+                        <li v-if="nav.showAbout"><a href="#about" class="text-white text-decoration-none d-block py-2" @click="goToSection('about', $event)">About Us</a></li>
                         <li v-if="nav.showFaculty"><Link :href="appLink('/faculty')" class="text-white text-decoration-none d-block py-2" @click="mobileMenuOpen = false">Faculty &amp; Leadership</Link></li>
+                        <li v-if="nav.showElibrary"><a href="#elibrary-section" class="text-white text-decoration-none d-block py-2" @click="goToSection('elibrary-section', $event)">E-Library</a></li>
+                        <li v-if="nav.showVerification"><a href="#certification" class="text-white text-decoration-none d-block py-2" @click="goToSection('certification', $event)">Verification</a></li>
+                        <li v-if="nav.showWorkshopCta"><a href="#single-workshop" class="text-warning text-decoration-none d-block py-2" @click="goToSection('single-workshop', $event)">Upcoming Workshop</a></li>
                         <li v-if="isAuthenticated && !isAdmin"><Link :href="appLink('/student/dashboard')" class="text-warning text-decoration-none d-block py-2" @click="mobileMenuOpen = false">Student Dashboard</Link></li>
                         <li v-if="!isAuthenticated">
                             <button type="button" class="btn btn-outline-light btn-sm w-100 mt-2" @click="mobileMenuOpen = false; openAuth('login')">Login / Register</button>
@@ -370,11 +405,11 @@ provide('publicModals', { openAuth, openJoin, openFaculty, openDisclaimer });
                                 <h4 class="footer-widget-heading">Institutional</h4>
                                 <ul class="footer-links-list">
                                     <li v-if="nav.showHome"><Link :href="appLink('/')">Home</Link></li>
-                                    <li v-if="nav.showAbout"><a :href="currentPath === '/' ? '#about' : appLink('/#about')">About ICRW</a></li>
+                                    <li v-if="nav.showAbout"><a :href="currentPath === '/' ? '#about' : appLink('/#about')" @click="goToSection('about', $event)">About ICRW</a></li>
                                     <li v-if="nav.showFaculty"><Link :href="appLink('/faculty')">Faculty &amp; Leadership</Link></li>
-                                    <li><a :href="currentPath === '/' ? '#single-workshop' : appLink('/#single-workshop')">Upcoming Workshops</a></li>
-                                    <li v-if="nav.showVerification"><a :href="currentPath === '/' ? '#certification' : appLink('/#certification')">Verify Certificate</a></li>
-                                    <li><a :href="currentPath === '/' ? '#home' : appLink('/#home')" class="text-gold">Back to Top &uarr;</a></li>
+                                    <li><a :href="currentPath === '/' ? '#single-workshop' : appLink('/#single-workshop')" @click="goToSection('single-workshop', $event)">Upcoming Workshops</a></li>
+                                    <li v-if="nav.showVerification"><a :href="currentPath === '/' ? '#certification' : appLink('/#certification')" @click="goToSection('certification', $event)">Verify Certificate</a></li>
+                                    <li><a :href="currentPath === '/' ? '#home' : appLink('/#home')" class="text-gold" @click="goToSection('home', $event)">Back to Top &uarr;</a></li>
                                 </ul>
                             </div>
                         </div>
@@ -384,12 +419,12 @@ provide('publicModals', { openAuth, openJoin, openFaculty, openDisclaimer });
                             <div class="footer-widget">
                                 <h4 class="footer-widget-heading">Curriculum Tracks</h4>
                                 <ul class="footer-links-list">
-                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')">Track 1: Creative Writing &amp; Fiction</a></li>
-                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')">Track 2: Academic &amp; Research</a></li>
-                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')">Track 3: Reading &amp; Critical Thinking</a></li>
-                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')">Track 4: Interdisciplinary Studies</a></li>
-                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')">Track 5: Specialised Writing &amp; IELTS</a></li>
-                                    <li><a :href="currentPath === '/' ? '#elibrary-section' : appLink('/#elibrary-section')">Digital E-Library Resources</a></li>
+                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')" @click="goToSection('academic-streams', $event)">Track 1: Creative Writing &amp; Fiction</a></li>
+                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')" @click="goToSection('academic-streams', $event)">Track 2: Academic &amp; Research</a></li>
+                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')" @click="goToSection('academic-streams', $event)">Track 3: Reading &amp; Critical Thinking</a></li>
+                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')" @click="goToSection('academic-streams', $event)">Track 4: Interdisciplinary Studies</a></li>
+                                    <li><a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')" @click="goToSection('academic-streams', $event)">Track 5: Specialised Writing &amp; IELTS</a></li>
+                                    <li><a :href="currentPath === '/' ? '#elibrary-section' : appLink('/#elibrary-section')" @click="goToSection('elibrary-section', $event)">Digital E-Library Resources</a></li>
                                 </ul>
                             </div>
                         </div>
@@ -428,9 +463,9 @@ provide('publicModals', { openAuth, openJoin, openFaculty, openDisclaimer });
                         <div class="footer-legal-links">
                             <a href="javascript:void(0)" @click="openDisclaimer">Guest Speakers Disclaimer</a>
                             <span class="sep">&bull;</span>
-                            <a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')">Workshops Directory</a>
+                            <a :href="currentPath === '/' ? '#academic-streams' : appLink('/#academic-streams')" @click="goToSection('academic-streams', $event)">Workshops Directory</a>
                             <span class="sep">&bull;</span>
-                            <a :href="currentPath === '/' ? '#about' : appLink('/#about')">About Us</a>
+                            <a :href="currentPath === '/' ? '#about' : appLink('/#about')" @click="goToSection('about', $event)">About Us</a>
                         </div>
                     </div>
                 </div>
